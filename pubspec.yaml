@@ -1,7 +1,7 @@
 name: spd_frontend
 description: "Vistar SPD — Pre-Packing Process Automation. Supervisor console, table-member packing screen, MIS and live dashboard."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.11.5
