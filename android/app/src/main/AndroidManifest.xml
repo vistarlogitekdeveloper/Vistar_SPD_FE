@@ -4,7 +4,7 @@
          every request fails as "No connection to the SPD server". -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="SPD"
+        android:label="Vistar SPD"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

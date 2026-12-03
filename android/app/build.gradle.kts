@@ -22,12 +22,13 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Permanent Play Store id. NEVER change it: Android and Play treat a new
+        // id as a different app.
         applicationId = "com.vistarlogitek.spd_frontend"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
+        // From pubspec.yaml `version: <name>+<code>`. The code MUST go up for
+        // every upload; Play refuses a number it has seen.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -49,12 +50,18 @@ android {
 
        A missing key.properties falls back to debug signing rather than
        failing the build, so a fresh checkout still runs `flutter run
-       --release` — it simply produces an APK that cannot be distributed. */
+       --release` — it simply produces an APK that cannot be distributed.
+       See android/RELEASE_SIGNING.md for the key and the Google Play steps. */
     val keyProps = Properties()
     val keyPropsFile = rootProject.file("key.properties")
     if (keyPropsFile.exists()) {
         keyPropsFile.inputStream().use { keyProps.load(it) }
     }
+
+    logger.lifecycle(
+        if (keyPropsFile.exists()) ">> Release build signed with the release key (android/key.properties)"
+        else ">> No android/key.properties: release build signed with the DEBUG key (test builds only)"
+    )
 
     signingConfigs {
         create("release") {
