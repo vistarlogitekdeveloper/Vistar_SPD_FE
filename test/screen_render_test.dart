@@ -135,7 +135,6 @@ void main() {
   // across tests. The type is inferred because riverpod does not export it.
   final overrides = [
         repositoryProvider.overrideWithValue(_FakeRepo()),
-        shiftsProvider.overrideWith((ref) async => [Shift(shift)]),
         dashboardProvider.overrideWith((ref) async => DashboardPage(
               shift: Shift(shift),
               stats: ShiftStats(stats),

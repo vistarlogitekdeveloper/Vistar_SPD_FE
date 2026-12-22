@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:spd_frontend/core/api.dart';
+import 'package:spd_frontend/core/scope.dart';
 import 'package:spd_frontend/data/repository.dart';
 
 /// The contract between the repository and the running API.
@@ -34,43 +35,42 @@ void main() {
     }
   });
 
-  /// Runs [body] against the open shift, or skips when there is no server.
+  /// Runs [body] against the seed's whole year, or skips when there is no server.
   ///
   /// markTestSkipped, not an early return: a test's own  argument is
   /// evaluated when the test is registered, which is before setUpAll has had a
   /// chance to discover whether the API is there. Returning quietly instead
   /// reported fifteen passes against no server at all — a green suite proving
   /// nothing, which is worse than a red one.
-  void contract(String name, Future<void> Function(String shiftId) body) {
+  void contract(String name, Future<void> Function(DateScope scope) body) {
     test(name, () async {
       if (skip != null) {
         markTestSkipped(skip!);
         return;
       }
-      final shifts = await repo.shifts();
-      expect(shifts, isNotEmpty, reason: 'the seed should leave at least one shift');
-      final open = shifts.firstWhere((s) => s.status == 'Open', orElse: () => shifts.first);
-      await body(open.id);
+      // The seed's GRN dates are in 2026; a whole-year range covers them all.
+      await body(DateScope(
+        preset: ScopePreset.custom,
+        from: DateTime(2026, 1, 1),
+        to: DateTime(2026, 12, 31),
+      ));
     });
   }
 
-  /* ---- the shift itself ------------------------------------------------ */
+  /* ---- the scope -------------------------------------------------------- */
 
-  contract('a shift arrives with its label, date and status', (shiftId) async {
-    final shifts = await repo.shifts();
-    for (final s in shifts) {
-      expect(s.id, isNotEmpty);
-      expect(s.label, isNotEmpty, reason: '${s.id} has no label — the picker would show a blank');
-      expect(s.date, matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')),
-          reason: '${s.id} date is "${s.date}"; a Date here shifts the day east of UTC');
-      expect(['Open', 'Finalised'], contains(s.status));
-    }
+  contract('open work and a date range both return lines; no scope is refused', (scope) async {
+    final open = await repo.lines(scope: DateScope.open);
+    final dated = await repo.lines(scope: scope);
+    expect(dated.lines, isNotEmpty);
+    expect(open.lines.every((l) => l.pending > 0 || l.status == 'Exception' || l.status == 'In Progress'), isTrue,
+        reason: 'open work should only carry lines with something left');
   });
 
   /* ---- GRN lines: the table every screen is built on -------------------- */
 
-  contract('a GRN line arrives with every column the lines table shows', (shiftId) async {
-    final page = await repo.lines(shiftId: shiftId);
+  contract('a GRN line arrives with every column the lines table shows', (scope) async {
+    final page = await repo.lines(scope: scope);
     expect(page.lines, isNotEmpty);
 
     for (final l in page.lines) {
@@ -93,8 +93,8 @@ void main() {
     expect(page.vendors, isNotEmpty, reason: 'the vendor filter would be empty');
   });
 
-  contract('a split line carries its MOQ (FR-3.5)', (shiftId) async {
-    final page = await repo.lines(shiftId: shiftId);
+  contract('a split line carries its MOQ (FR-3.5)', (scope) async {
+    final page = await repo.lines(scope: scope);
     final split = page.lines.where((l) => l.moq != null).toList();
     expect(split, isNotEmpty, reason: 'the seed should demonstrate the MOQ split');
     for (final l in split) {
@@ -105,8 +105,8 @@ void main() {
 
   /* ---- the drill-down -------------------------------------------------- */
 
-  contract('a line detail carries its transactions, times and people', (shiftId) async {
-    final page = await repo.lines(shiftId: shiftId);
+  contract('a line detail carries its transactions, times and people', (scope) async {
+    final page = await repo.lines(scope: scope);
     final withTxns = page.lines.firstWhere((l) => l.txns > 0);
     final detail = await repo.line(withTxns.id);
 
@@ -127,8 +127,8 @@ void main() {
 
   /* ---- the dashboard --------------------------------------------------- */
 
-  contract('the dashboard carries its stats, tables and members', (shiftId) async {
-    final d = await repo.dashboard(shiftId);
+  contract('the dashboard carries its stats, tables and members', (scope) async {
+    final d = await repo.dashboard(scope);
 
     expect(d.stats.grn, greaterThan(0), reason: 'total GRN quantity');
     expect(d.stats.packed, greaterThanOrEqualTo(0));
@@ -149,8 +149,8 @@ void main() {
 
   /* ---- allocations, labels, review, reports ----------------------------- */
 
-  contract('an allocation says who made it and when', (shiftId) async {
-    final list = await repo.allocations(shiftId);
+  contract('an allocation says who made it and when', (scope) async {
+    final list = await repo.allocations(scope);
     expect(list, isNotEmpty);
     for (final a in list) {
       expect(a.id, isNotEmpty);
@@ -163,8 +163,8 @@ void main() {
     }
   });
 
-  contract('a label preview carries its codes and every printed field', (shiftId) async {
-    final page = await repo.lines(shiftId: shiftId);
+  contract('a label preview carries its codes and every printed field', (scope) async {
+    final page = await repo.lines(scope: scope);
     final p = await repo.labelPreview(page.lines.first.id);
 
     expect(p.template, isNotEmpty);
@@ -180,8 +180,8 @@ void main() {
     }
   });
 
-  contract('the review page carries its exceptions with their detail', (shiftId) async {
-    final r = await repo.review(shiftId);
+  contract('the review page carries its exceptions with their detail', (scope) async {
+    final r = await repo.review(scope);
     expect(r.exceptions, isNotEmpty, reason: 'the seed has a deliberate over-pack');
     for (final e in r.exceptions) {
       expect(e.id, isNotEmpty);
@@ -191,17 +191,27 @@ void main() {
     }
   });
 
-  contract('the MIS carries rows for every dimension (FR-10.2)', (shiftId) async {
-    for (final dim in ['line', 'inv', 'table', 'member']) {
-      final m = await repo.mis(shiftId: shiftId, dim: dim);
+  contract('the MIS carries rows for every dimension (FR-10.2)', (scope) async {
+    for (final dim in ['line', 'date', 'inv', 'part', 'vendor', 'table', 'member']) {
+      final m = await repo.mis(scope: scope, dim: dim);
       expect(m.rows, isNotEmpty, reason: 'the $dim-wise MIS is empty');
       for (final row in m.rows) {
         expect(row.label, isNotEmpty, reason: 'a $dim row with no label');
+        expect(row.grnQty, greaterThan(0), reason: 'a $dim row with no GRN quantity');
+        if (dim == 'line') {
+          expect(row.grnDate, matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')), reason: 'line row GRN date');
+        }
       }
+    }
+    // Packing-date basis: the figures follow the days the floor packed.
+    final packed = await repo.mis(scope: scope.copyWith(basis: ScopeBasis.packed), dim: 'date');
+    expect(packed.rows, isNotEmpty, reason: 'the packing-date MIS is empty');
+    for (final row in packed.rows) {
+      expect(row.qty, greaterThan(0));
     }
   });
 
-  contract('the audit trail carries actor, action and time (NFR-3.3)', (shiftId) async {
+  contract('the audit trail carries actor, action and time (NFR-3.3)', (scope) async {
     final a = await repo.audit();
     expect(a.entries, isNotEmpty);
     for (final e in a.entries) {
@@ -211,7 +221,7 @@ void main() {
     expect(a.actions, isNotEmpty, reason: 'the action filter would be empty');
   });
 
-  contract('the config carries every FR-13.2 setting', (shiftId) async {
+  contract('the config carries every FR-13.2 setting', (scope) async {
     final c = await repo.config();
     expect(c.threshold, greaterThan(0));
     expect(c.hourly, greaterThan(0));
@@ -222,20 +232,20 @@ void main() {
     expect(c.grnColsOptional, contains('MOQ'), reason: 'FR-3.5 reads MOQ from this list');
   });
 
-  contract('the import history carries file, uploader and counts (FR-1.6)', (shiftId) async {
+  contract('the import history carries file, uploader and counts (FR-1.6)', (scope) async {
     final list = await repo.grnBatches();
     expect(list, isNotEmpty);
     for (final b in list) {
       expect(b.id, isNotEmpty);
       expect(b.fileName, isNotEmpty, reason: '${b.id} has no file name');
-      expect(b.shiftLabel, isNotEmpty, reason: '${b.id} has no shift label');
+      expect(b.grnFrom, isNotEmpty, reason: '${b.id} has no GRN date');
       expect(b.uploadedByName, isNotEmpty, reason: '${b.id} has no uploader');
       expect(b.uploadedAt, isNotNull);
       expect(b.rowCount, greaterThan(0));
     }
   });
 
-  contract('the user roster carries names, codes and roles (FR-13.1)', (shiftId) async {
+  contract('the user roster carries names, codes and roles (FR-13.1)', (scope) async {
     final users = await repo.users();
     expect(users, isNotEmpty);
     for (final u in users) {
@@ -246,8 +256,8 @@ void main() {
     }
   });
 
-  contract('the hourly reports carry their figures (FR-8.3)', (shiftId) async {
-    final h = await repo.hourly(shiftId);
+  contract('the hourly reports carry their figures (FR-8.3)', (scope) async {
+    final h = await repo.hourly(from: '2026-01-01', to: '2026-12-31');
     expect(h.reports, isNotEmpty, reason: 'the seed writes hourly reports');
     for (final r in h.reports) {
       expect(r.id, isNotEmpty);
@@ -262,17 +272,8 @@ void main() {
     }
   });
 
-  contract('the MIS snapshots carry the shift they summarise', (shiftId) async {
-    final m = await repo.mis(shiftId: shiftId);
-    for (final s in m.snapshots) {
-      expect(s.id, isNotEmpty);
-      expect(s.shiftLabel, isNotEmpty, reason: '${s.id} has no shift label');
-      expect(s.generatedAt, isNotNull);
-    }
-  });
-
-  contract('the facets feed every filter dropdown', (shiftId) async {
-    final f = await repo.facets(shiftId);
+  contract('the facets feed every filter dropdown', (scope) async {
+    final f = await repo.facets(scope);
     expect(f.invoices, isNotEmpty, reason: 'the invoice filter would be empty');
     expect(f.tables, isNotEmpty, reason: 'the table filter would be empty');
   });

@@ -67,9 +67,9 @@ class Brand {
   static Color get fieldLine => isLight ? line2 : line;
 
   /* ---- radii ------------------------------------------------------------ */
-  static const r = 16.0;
-  static const rSm = 11.0;
-  static const rLg = 22.0;
+  static const r = 10.0;
+  static const rSm = 8.0;
+  static const rLg = 14.0;
 
   /// `--ribbon`: linear-gradient(115deg, ...). 115deg in CSS runs from the
   /// bottom-left toward the top-right, which is this begin/end pair.
@@ -483,8 +483,8 @@ ThemeData buildTheme({required bool light}) {
       filled: true,
       fillColor: Brand.field,
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-      hintStyle: body(size: 14, color: Brand.txt3),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      hintStyle: body(size: 12.5, color: Brand.txt3),
       labelStyle: body(size: 13, color: Brand.txt2),
       border: _border(Brand.fieldLine),
       enabledBorder: _border(Brand.fieldLine),
@@ -497,9 +497,9 @@ ThemeData buildTheme({required bool light}) {
       style: FilledButton.styleFrom(
         backgroundColor: Brand.pink,
         foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Brand.rSm)),
-        textStyle: body(size: 14, weight: FontWeight.w700),
+        textStyle: body(size: 13, weight: FontWeight.w700),
       ),
     ),
     // `.btn-ghost`
@@ -508,8 +508,8 @@ ThemeData buildTheme({required bool light}) {
         foregroundColor: Brand.txt,
         backgroundColor: Brand.surface2,
         side: BorderSide(color: Brand.fieldLine),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
         textStyle: body(size: 13, weight: FontWeight.w700),
       ),
     ),

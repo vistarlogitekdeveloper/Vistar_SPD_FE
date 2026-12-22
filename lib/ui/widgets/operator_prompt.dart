@@ -12,7 +12,7 @@ import 'common.dart';
 /// for it twice over. A member had to find themselves in a roster before they
 /// could type a password, which on a tablet shared by a rotating floor is a
 /// list they scroll past rather than read — and it could only ever name one
-/// person, while a heavy shift puts two or three on one bench. Most of them
+/// person, while a busy day puts two or three on one bench. Most of them
 /// have no login at all: the floor rotates faster than the user list does.
 ///
 /// So the question is asked after sign-in, at the table, of whoever is already
@@ -31,22 +31,8 @@ Future<bool> showOperatorPrompt(
   /// changes only the wording and whether the dialog can be waved away.
   bool atSignIn = false,
 }) async {
-  /* Both of these are awaited rather than read off whatever is cached, and
-     the shift list is why. At sign-in this opens on the frame the member
-     lands on, which is before anything has finished loading:
-     [selectedShiftProvider] falls back to the newest shift in a list that is
-     still in flight, so it answers null, and the prompt returned without
-     asking — silently, which is the worst way for a dialog to be missing. */
-  try {
-    await ref.read(shiftsProvider.future);
-  } catch (_) {
-    return false;
-  }
-  if (!context.mounted) return false;
-
-  final shiftId = ref.read(selectedShiftProvider);
-  if (shiftId == null) return false;
-
+  /* Awaited rather than read off whatever is cached: at sign-in this opens
+     on the frame the member lands on, before anything has finished loading. */
   Map<String, List<String>> floor;
   try {
     floor = await ref.read(operatorsProvider.future);
@@ -78,8 +64,8 @@ Future<bool> showOperatorPrompt(
     context,
     title: 'Who is working at $tableNo?',
     subtitle: atSignIn
-        ? 'Add everyone on this bench for the shift. It goes on the ID labels you print.'
-        : 'The names on this bench for the shift, as the floor entered them.',
+        ? 'Add everyone on this bench now. It goes on the ID labels you print.'
+        : 'The names on this bench, as the floor entered them.',
     dismissible: !atSignIn,
     content: (context, setModalState) {
       void add(String raw) {
@@ -196,7 +182,7 @@ Future<bool> showOperatorPrompt(
                   error = null;
                 });
                 try {
-                  await ref.read(repositoryProvider).saveTableOperators(shiftId, tableNo, out);
+                  await ref.read(repositoryProvider).saveTableOperators(tableNo, out);
                   ref.invalidate(operatorsProvider);
                   if (context.mounted) Navigator.pop(context, true);
                 } on ApiException catch (e) {

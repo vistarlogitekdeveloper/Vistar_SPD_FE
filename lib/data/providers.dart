@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
+import '../core/scope.dart';
 import '../core/telemetry.dart';
 import '../models/models.dart';
 import 'repository.dart';
@@ -23,7 +24,7 @@ final repositoryProvider = Provider<SpdRepository>((ref) => SpdRepository(ref.wa
 
 /* ------------------------------------------------------- UI value state --- */
 
-/// A plain mutable value in the provider graph — the selected shift, the filter
+/// A plain mutable value in the provider graph — the date scope, the filter
 /// on a screen, the light/dark flag.
 ///
 /// Riverpod 3 retired `StateProvider`, and a `Notifier`'s own `state` is
@@ -199,35 +200,17 @@ class ThemeNotifier extends Notifier<bool> {
 
 final themeLightProvider = NotifierProvider<ThemeNotifier, bool>(ThemeNotifier.new);
 
-/* --------------------------------------------------------------- shifts --- */
+/* ---------------------------------------------------------------- scope --- */
 
-final shiftsProvider = FutureProvider<List<Shift>>((ref) async {
-  ref.watch(sessionProvider.select((s) => s.signedIn));
-  ref.watch(dataVersionProvider);
-  return ref.watch(repositoryProvider).shifts();
-});
+/// What the operational screens show — Lines, Labels, Allocation, Review,
+/// the dashboard. Open work (everything with quantity left, from any day)
+/// unless a Supervisor picks dates. Replaces the old shift picker: the floor
+/// no longer works in shifts.
+final workScopeProvider = uiValue<DateScope>(DateScope.open);
 
-/// The shift the whole console is scoped to. Null until the list loads, at
-/// which point [selectedShiftProvider] falls back to the newest one.
-final shiftIdProvider = uiValue<String?>(null);
-
-final selectedShiftProvider = Provider<String?>((ref) {
-  final explicit = ref.watch(shiftIdProvider);
-  if (explicit != null) return explicit;
-  final shifts = ref.watch(shiftsProvider).value;
-  return shifts != null && shifts.isNotEmpty ? shifts.first.id : null;
-});
-
-/// The selected shift's own record, for the lock state and label.
-final currentShiftProvider = Provider<Shift?>((ref) {
-  final id = ref.watch(selectedShiftProvider);
-  final shifts = ref.watch(shiftsProvider).value;
-  if (id == null || shifts == null) return null;
-  for (final s in shifts) {
-    if (s.id == id) return s;
-  }
-  return null;
-});
+/// What the MIS report covers. Reports are always by date; today's packing
+/// to start with.
+final misScopeProvider = uiValue<DateScope>(DateScope.todayPacked);
 
 /* ---------------------------------------------------------- live floor --- */
 
@@ -301,7 +284,7 @@ class LiveNotifier extends Notifier<bool> {
     state = false;
   }
 
-  /// Forces every shift-scoped provider to refetch.
+  /// Forces every data provider to refetch.
   void bump() => ref.read(dataVersionProvider.notifier).update((v) => v + 1);
 }
 
@@ -314,24 +297,10 @@ void invalidateAll(WidgetRef ref) => ref.read(dataVersionProvider.notifier).upda
 
 /* ------------------------------------------------------- data families --- */
 
-/// Runs [run] against the selected shift, once there is one.
-///
-/// Awaiting the shift list rather than reading its current value matters more
-/// than it looks. Throwing "No shift selected yet" while the list was merely in
-/// flight turned an ordinary cold start into an *error*, and because Riverpod
-/// keeps the previous error on a provider that is reloading, that error then
-/// stuck to every screen for the rest of the session. It also masked the real
-/// one: when the API was genuinely down, the screens reported a missing shift
-/// rather than the connection failure the server never got to give.
-///
-/// `.future` suspends until the list resolves and rethrows its own failure, so
-/// loading reads as loading and a failure carries the message NFR-4.2 wants.
-Future<T> _scoped<T>(Ref ref, Future<T> Function(SpdRepository repo, String shiftId) run) async {
+/// Runs [run] against the work scope, refetching on every data bump.
+Future<T> _scoped<T>(Ref ref, Future<T> Function(SpdRepository repo, DateScope scope) run) {
   ref.watch(dataVersionProvider);
-  final shifts = await ref.watch(shiftsProvider.future);
-  final id = ref.watch(shiftIdProvider) ?? (shifts.isEmpty ? null : shifts.first.id);
-  if (id == null) throw ApiException('No shift has been created yet');
-  return run(ref.watch(repositoryProvider), id);
+  return run(ref.watch(repositoryProvider), ref.watch(workScopeProvider));
 }
 
 final dashboardProvider = FutureProvider<DashboardPage>((ref) => _scoped(ref, (r, s) => r.dashboard(s)));
@@ -354,7 +323,7 @@ final linesFilterProvider = uiValue<LinesFilter>(const LinesFilter());
 final linesProvider = FutureProvider<LinesPage>((ref) {
   final f = ref.watch(linesFilterProvider);
   return _scoped(ref, (r, s) => r.lines(
-        shiftId: s, q: f.q, invoice: f.invoice, vendor: f.vendor, status: f.status,
+        scope: s, q: f.q, invoice: f.invoice, vendor: f.vendor, status: f.status,
       ));
 });
 
@@ -382,7 +351,7 @@ typedef Seating = ({
 /// on different clocks — the board every few seconds, the seating only when a
 /// Supervisor rearranges the floor.
 final seatingProvider =
-    FutureProvider<Seating>((ref) => _scoped(ref, (r, s) => r.shiftAssignments(s)));
+    FutureProvider<Seating>((ref) => _scoped(ref, (r, _) => r.seating()));
 
 /// FR-3.5 — what the Part Master screen is searching for.
 final partSearchProvider = uiValue<String>('');
@@ -404,7 +373,7 @@ final partMasterProvider =
 /// a token is signed against. This answers who is actually at the bench, and
 /// it is a list because benches are shared — see the repository method.
 final operatorsProvider = FutureProvider<Map<String, List<String>>>(
-    (ref) => _scoped(ref, (r, s) => r.shiftOperators(s)));
+    (ref) => _scoped(ref, (r, _) => r.operators()));
 
 /// The table whose operators still need naming, set when a Member signs in and
 /// cleared once the prompt has been answered or dismissed.
@@ -419,31 +388,83 @@ final labelLogProvider = FutureProvider<List<LabelPrint>>((ref) => _scoped(ref, 
 
 final reviewProvider = FutureProvider<ReviewPage>((ref) => _scoped(ref, (r, s) => r.review(s)));
 
-final hourlyProvider = FutureProvider<HourlyPage>((ref) => _scoped(ref, (r, s) => r.hourly(s)));
+/// Hourly reports for one day ('YYYY-MM-DD'); null is today.
+final hourlyDayProvider = uiValue<String?>(null);
+
+final hourlyProvider = FutureProvider<HourlyPage>((ref) {
+  ref.watch(dataVersionProvider);
+  final day = ref.watch(hourlyDayProvider);
+  return ref.watch(repositoryProvider).hourly(from: day, to: day);
+});
 
 class MisFilter {
-  const MisFilter({this.dim = 'line', this.invoice = '', this.table = '', this.member = ''});
+  const MisFilter({
+    this.dim = 'line',
+    this.invoice = '',
+    this.vendor = '',
+    this.q = '',
+    this.status = '',
+    this.table = '',
+    this.member = '',
+  });
 
-  final String dim, invoice, table, member;
+  final String dim, invoice, vendor, q, status, table, member;
 
-  MisFilter copyWith({String? dim, String? invoice, String? table, String? member}) => MisFilter(
+  bool get isEmpty =>
+      invoice.isEmpty && vendor.isEmpty && q.isEmpty && status.isEmpty && table.isEmpty && member.isEmpty;
+
+  MisFilter copyWith({
+    String? dim,
+    String? invoice,
+    String? vendor,
+    String? q,
+    String? status,
+    String? table,
+    String? member,
+  }) =>
+      MisFilter(
         dim: dim ?? this.dim,
         invoice: invoice ?? this.invoice,
+        vendor: vendor ?? this.vendor,
+        q: q ?? this.q,
+        status: status ?? this.status,
         table: table ?? this.table,
         member: member ?? this.member,
       );
+
+  /// The query the MIS and its exports share.
+  Map<String, String> query(DateScope scope) => {
+        ...scope.query,
+        'dim': dim,
+        if (invoice.isNotEmpty) 'invoice': invoice,
+        if (vendor.isNotEmpty) 'vendor': vendor,
+        if (q.isNotEmpty) 'q': q,
+        if (status.isNotEmpty) 'status': status,
+        if (table.isNotEmpty) 'table': table,
+        if (member.isNotEmpty) 'member': member,
+      };
 }
 
 final misFilterProvider = uiValue<MisFilter>(const MisFilter());
 
 final misProvider = FutureProvider<MisPage>((ref) {
   final f = ref.watch(misFilterProvider);
-  return _scoped(ref, (r, s) => r.mis(
-        shiftId: s, dim: f.dim, invoice: f.invoice, table: f.table, member: f.member,
-      ));
+  final scope = ref.watch(misScopeProvider);
+  ref.watch(dataVersionProvider);
+  return ref.watch(repositoryProvider).mis(
+        scope: scope, dim: f.dim, invoice: f.invoice, vendor: f.vendor, q: f.q, status: f.status,
+        table: f.table, member: f.member,
+      );
 });
 
+/// Filter lists (invoices, vendors, tables, members) for the work scope.
 final facetsProvider = FutureProvider<Facets>((ref) => _scoped(ref, (r, s) => r.facets(s)));
+
+/// The same lists for the MIS's own date range.
+final misFacetsProvider = FutureProvider<Facets>((ref) {
+  ref.watch(dataVersionProvider);
+  return ref.watch(repositoryProvider).facets(ref.watch(misScopeProvider));
+});
 
 class AuditFilter {
   const AuditFilter({this.action = '', this.q = ''});
@@ -473,7 +494,7 @@ final configProvider = FutureProvider<SpdConfig>((ref) {
 });
 
 final notificationsProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) => _scoped(ref, (r, s) => r.notifications(s)));
+    FutureProvider<List<Map<String, dynamic>>>((ref) => _scoped(ref, (r, _) => r.notifications()));
 
 /* ------------------------------------------------------- member screens --- */
 
@@ -485,10 +506,18 @@ final myQueueProvider = FutureProvider<MemberQueue>((ref) {
   final session = ref.watch(sessionProvider);
   final asAdmin = session.user?.role != 'Member';
   final table = ref.watch(previewTableProvider);
-  return _scoped(ref, (r, s) => r.myQueue(shiftId: s, table: asAdmin ? table : null));
+  ref.watch(dataVersionProvider);
+  return ref.watch(repositoryProvider).myQueue(table: asAdmin ? table : null);
 });
 
-final myHistoryProvider = FutureProvider<List<PackingTxn>>((ref) => _scoped(ref, (r, s) => r.myHistory(shiftId: s)));
+/// The day My Submissions shows ('YYYY-MM-DD'); null is today.
+final myHistoryDayProvider = uiValue<String?>(null);
+
+final myHistoryProvider = FutureProvider<List<PackingTxn>>((ref) {
+  ref.watch(dataVersionProvider);
+  final day = ref.watch(myHistoryDayProvider);
+  return ref.watch(repositoryProvider).myHistory(from: day, to: day);
+});
 
 /// The line the member has selected on the Pack screen, before Start.
 final selectedPackLineProvider = uiValue<String?>(null);

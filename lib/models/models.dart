@@ -59,6 +59,10 @@ class GrnLine {
   String get uom => '${raw['uom'] ?? ''}';
   String get vendor => '${raw['vendor'] ?? ''}';
   String get grnDate => '${raw['grn_date'] ?? ''}';
+  String get batchId => '${raw['batch_id'] ?? ''}';
+
+  /// When the line was imported (an ISO timestamp).
+  dynamic get uploadedAt => raw['created_at'];
   num get grnQty => numOf(raw['grn_qty']);
 
   /// FR-3.5 — the pack size the line's labels are split by, when the GRN
@@ -173,6 +177,8 @@ class SpdException {
   String get invoiceNo => '${raw['invoice_no'] ?? ''}';
   num get grnQty => numOf(raw['grn_qty']);
   String get uom => '${raw['uom'] ?? ''}';
+  String get partDesc => '${raw['part_desc'] ?? ''}';
+  String get grnDate => '${raw['grn_date'] ?? ''}';
 
   /// BR-03 — an exception with neither a remark nor a resolution blocks the
   /// Supervisor's final submission.
@@ -237,6 +243,9 @@ class ShiftStats {
   int get exc => intOf(raw['exc']);
   int get excOpen => intOf(raw['excOpen']);
   int get txns => intOf(raw['txns']);
+  num get adjusted => numOf(raw['adjusted']);
+  int get invoices => intOf(raw['invoices']);
+  int get exceptions => intOf(raw['exceptions']);
 
   int get completionPct => pct(packed, grn);
 }
@@ -250,6 +259,10 @@ class GrnBatch {
   String get shiftLabel => '${raw['shift_label'] ?? ''}';
   dynamic get uploadedAt => raw['uploaded_at'];
   String get uploadedByName => '${raw['uploaded_by_name'] ?? ''}';
+  String get grnFrom => '${raw['grn_from'] ?? ''}';
+  String get grnTo => '${raw['grn_to'] ?? ''}';
+  num get grnQty => numOf(raw['grn_qty']);
+  int get invoices => intOf(raw['invoices']);
   int get rowCount => intOf(raw['row_count']);
   int get rejectedCount => intOf(raw['rejected_count']);
   String get status => '${raw['status'] ?? ''}';
@@ -357,6 +370,20 @@ class MisRow {
   int get boxes => intOf(raw['boxes']);
   int get lines => intOf(raw['lines']);
   int get txns => intOf(raw['txns']);
+
+  /* Added with the shift-free MIS (2026-12-22). */
+  String get grnDate => '${raw['grn_date'] ?? ''}';
+  String get uploadedOn => '${raw['uploaded_on'] ?? ''}';
+  String get batchId => '${raw['batch_id'] ?? ''}';
+  String get vendor => '${raw['vendor'] ?? ''}';
+  String get uom => '${raw['uom'] ?? ''}';
+  num get packedTotal => numOf(raw['packed_total'] ?? raw['packed']);
+  dynamic get lastPacked => raw['last_packed'];
+  int get linesDone => intOf(raw['lines_done']);
+  int get invoices => intOf(raw['invoices']);
+  int get parts => intOf(raw['parts']);
+  int get minutes => intOf(raw['minutes']);
+  num? get perHour => raw['per_hour'] == null ? null : numOf(raw['per_hour']);
 
   num get adjusted => numOf(raw['adjusted']);
 

@@ -235,7 +235,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ],
 
                 GradButton(
-                  label: _busy ? 'Signing in…' : 'Start the shift',
+                  label: _busy ? 'Signing in…' : 'Sign in',
                   icon: Icons.login_rounded,
                   expand: true,
                   onPressed: _busy ? null : _signIn,
@@ -357,7 +357,7 @@ class _Art extends StatelessWidget {
                     'The SAP GRN report goes in once — the system validates it, prints the ID '
                     'labels, maps tables, captures every Start / Submit on the floor with time '
                     'stamps, reconciles packed vs GRN quantity live, emails the hourly status '
-                    'and writes the MIS the moment the shift is finalised.',
+                    'and has the MIS ready for any date range, any time.',
                     style: body(size: 14.5, color: Brand.txt2, height: 1.65),
                   ),
                 ),
@@ -365,7 +365,7 @@ class _Art extends StatelessWidget {
             ),
             const Spacer(),
             Wrap(spacing: 38, runSpacing: 18, children: const [
-              _Stat('~1 hr', 'Supervisor time saved / shift'),
+              _Stat('~1 hr', 'Supervisor time saved / day'),
               _Stat('0', 'Paper sheets on the floor'),
               _Stat('Hourly', 'Status in the inbox'),
             ]),

@@ -6,7 +6,7 @@ import '../../core/theme.dart';
 import '../../data/providers.dart';
 import '../widgets/common.dart';
 
-/// Every Start / Submit the member made this shift — one row per transaction,
+/// Every Start / Submit the member made today — one row per transaction,
 /// with the times the system captured rather than any the member wrote down.
 class MyHistoryScreen extends ConsumerWidget {
   const MyHistoryScreen({super.key});
@@ -55,7 +55,7 @@ class MyHistoryScreen extends ConsumerWidget {
                 StatusPill(t.status),
               ]),
           ],
-          emptyMessage: 'You have not submitted anything this shift.',
+          emptyMessage: 'You have not submitted anything today.',
         ),
       ),
     ]);

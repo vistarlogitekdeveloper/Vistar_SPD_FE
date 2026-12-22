@@ -9,7 +9,9 @@ import '../../core/theme.dart';
 import '../../data/providers.dart';
 import '../../data/repository.dart';
 import '../../models/models.dart';
+import '../../core/scope.dart';
 import '../widgets/common.dart';
+import '../widgets/scope_bar.dart';
 import '../widgets/label_card.dart';
 import '../widgets/pdf_preview_dialog.dart';
 
@@ -23,7 +25,7 @@ class LabelsScreen extends ConsumerStatefulWidget {
 }
 
 class _LabelsScreenState extends ConsumerState<LabelsScreen> {
-  /// Which invoice the sheet covers. Empty is the whole shift, which on a real
+  /// Which invoice the sheet covers. Empty is every line in view, which on a real
   /// GRN is usually more labels than one sheet will carry — see the advisory
   /// below.
   String _invoice = '';
@@ -32,7 +34,7 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
   Widget build(BuildContext context) {
     final lines = ref.watch(linesProvider);
     final log = ref.watch(labelLogProvider);
-    final shiftId = ref.watch(selectedShiftProvider);
+    final scope = ref.watch(workScopeProvider);
     final cap = ref.watch(configProvider).value?.maxSheetLabels ?? 0;
 
     final page = lines.value;
@@ -45,18 +47,18 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
     // this is the number a Supervisor sizes label stock from.
     final count = scoped.fold<int>(0, (n, l) => n + l.labelCount);
     /* The sheet the server will refuse is the one the console must not offer.
-       MOQ 1 means one pouch per piece, so a whole shift is tens of thousands
+       MOQ 1 means one pouch per piece, so a whole GRN is tens of thousands
        of labels: 517 lines came to 31,398 against a ceiling of 5,000. The
        button used to advertise that exact number and then fail on every
        press. */
     final overCap = cap > 0 && count > cap;
-    final blocked = shiftId == null || count == 0 || overCap;
+    final blocked = count == 0 || overCap;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       PageHeader(
-        crumb: 'GRN ·',
+        crumb: 'GRN',
         accent: 'ID Labels',
-        title: 'ID label print & preview',
+        title: 'ID labels',
         blurb: 'Labels carry the part number, its description, the invoice, the quantity in '
             'the pouch, the packer and the GRN date, with a scannable QR — generated from '
             'the imported data, never typed. Reprints are audit-logged (BR-09).',
@@ -64,13 +66,13 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
           GhostButton(
             label: 'Save sheet (PDF)',
             icon: Icons.download_rounded,
-            onPressed: blocked ? null : () => _saveSheet(context, ref, shiftId),
+            onPressed: blocked ? null : () => _saveSheet(context, ref, scope),
           ),
           GradButton(
             label: 'Print sheet · ${nf(count)}',
             icon: Icons.print_outlined,
             small: true,
-            onPressed: blocked ? null : () => _printSheet(context, ref, shiftId, count),
+            onPressed: blocked ? null : () => _printSheet(context, ref, scope, count),
           ),
         ],
       ),
@@ -79,6 +81,7 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
          how the floor already works and is also the only size that prints —
          so this is the control that makes the buttons above usable rather
          than a filter someone might think to reach for. */
+      ScopeBar(provider: workScopeProvider),
       FilterBar(
         onReset: _invoice.isEmpty ? null : () => setState(() => _invoice = ''),
         children: [
@@ -91,7 +94,7 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
               items: [
                 DropdownMenuItem(
                   value: '',
-                  child: Text('Whole shift · ${nf(page?.lines.fold<int>(0, (n, l) => n + l.labelCount) ?? 0)} labels'),
+                  child: Text('All lines in view · ${nf(page?.lines.fold<int>(0, (n, l) => n + l.labelCount) ?? 0)} labels'),
                 ),
                 for (final i in page?.invoices ?? const <String>[])
                   DropdownMenuItem(
@@ -111,11 +114,11 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
         AlertBox(
           tone: AlertTone.warn,
           title: '${nf(count)} labels is more than one sheet carries (${nf(cap)})',
-          message: 'Every piece gets its own pouch, so a shift runs to tens of thousands of '
+          message: 'Every piece gets its own pouch, so a GRN runs to tens of thousands of '
               'labels. Pick an invoice above and the sheet prints for that invoice — which is '
               'how it reaches the bench anyway. A single line prints from its own row below.',
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
       ],
 
       lines.when(
@@ -124,14 +127,14 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
         error: (e, _) => ErrorPanel(message: '$e', onRetry: () => invalidateAll(ref)),
         data: (page) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(
-            spacing: 16,
-            runSpacing: 16,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               for (final l in page.lines.take(6)) _LabelTile(line: l),
             ],
           ),
           if (page.lines.length > 6) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Text(
               '+ ${page.lines.length - 6} more available from the Lines screen or the bulk print sheet.',
               style: body(size: 12, color: Brand.txt3),
@@ -140,32 +143,33 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
         ]),
       ),
 
-      const SizedBox(height: 24),
+      const SizedBox(height: 8),
       const SectionTitle('Print log', trailing: 'reprints require a reason'),
       log.when(
         skipLoadingOnReload: true,
         loading: () => const SpdLoader(size: 40, fill: false),
         error: (e, _) => ErrorPanel(message: '$e', onRetry: () => invalidateAll(ref)),
         data: (prints) => SpdTable(
+          maxHeight: 320,
           columns: const [
-            SpdCol('Part', width: 140),
-            SpdCol('Invoice', width: 120),
-            SpdCol('Copies', right: true, width: 88),
-            SpdCol('Printed at', width: 140),
-            SpdCol('By', width: 160),
-            SpdCol('Reprint reason', width: 280, wrap: true),
+            SpdCol('Part', width: 110),
+            SpdCol('Invoice', width: 96),
+            SpdCol('Copies', right: true, width: 56),
+            SpdCol('Printed at', width: 110),
+            SpdCol('By', width: 130),
+            SpdCol('Reprint reason', width: 240),
           ],
           rows: [
-            for (final p in prints.take(14))
+            for (final p in prints)
               SpdRow([
                 strongCell(p.partNo),
                 monoCell(p.invoiceNo),
                 monoCell('${p.copies}'),
-                monoCell(fmtTs(p.printedAt)),
+                monoCell(fmtDateTime(p.printedAt)),
                 cell(p.printedByName),
                 p.reason.isEmpty
-                    ? Text('first print', style: body(size: 13, color: Brand.txt3))
-                    : wrapCell(p.reason),
+                    ? Text('first print', style: body(size: 12, color: Brand.txt3))
+                    : Tooltip(message: p.reason, child: cell(p.reason)),
               ]),
           ],
           emptyMessage: 'No labels printed yet.',
@@ -176,16 +180,16 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
 
   /// The file name a sheet is saved under, so a Supervisor with four of them
   /// in a downloads folder can tell which invoice each one is.
-  String _fileName(String shiftId) => _invoice.isEmpty
-      ? 'SPD_ID_LABELS_$shiftId.pdf'
-      : 'SPD_ID_LABELS_${shiftId}_${_invoice.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '-')}.pdf';
+  String _fileName(DateScope scope) => _invoice.isEmpty
+      ? 'SPD_ID_LABELS_${scope.fileTag}.pdf'
+      : 'SPD_ID_LABELS_${scope.fileTag}_${_invoice.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '-')}.pdf';
 
-  Future<void> _saveSheet(BuildContext context, WidgetRef ref, String shiftId) async {
+  Future<void> _saveSheet(BuildContext context, WidgetRef ref, DateScope scope) async {
     try {
       final bytes = await ref
           .read(repositoryProvider)
-          .labelSheetPdf(shiftId: shiftId, invoice: _invoice);
-      final name = _fileName(shiftId);
+          .labelSheetPdf(scope: scope, invoice: _invoice);
+      final name = _fileName(scope);
       await saveBytes(filename: name, bytes: bytes, mime: 'application/pdf');
       if (context.mounted) Toast.ok(context, 'Label sheet saved', '$name is in your downloads.');
     } on ApiException catch (e) {
@@ -193,11 +197,11 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
     }
   }
 
-  Future<void> _printSheet(BuildContext context, WidgetRef ref, String shiftId, int count) async {
+  Future<void> _printSheet(BuildContext context, WidgetRef ref, DateScope scope, int count) async {
     try {
       final bytes = await ref
           .read(repositoryProvider)
-          .labelSheetPdf(shiftId: shiftId, invoice: _invoice);
+          .labelSheetPdf(scope: scope, invoice: _invoice);
       if (!context.mounted) return;
       // Previewed before it reaches the printer — label stock is consumable,
       // and a sheet that goes straight to the OS dialog is one nobody has seen.
@@ -205,7 +209,7 @@ class _LabelsScreenState extends ConsumerState<LabelsScreen> {
         context,
         title: _invoice.isEmpty ? 'ID label sheet' : 'ID label sheet · $_invoice',
         subtitle: '${nf(count)} label${count == 1 ? '' : 's'} · check the sheet, then send it to the label printer',
-        fileName: _fileName(shiftId),
+        fileName: _fileName(scope),
         bytes: bytes,
       );
     } on ApiException catch (e) {

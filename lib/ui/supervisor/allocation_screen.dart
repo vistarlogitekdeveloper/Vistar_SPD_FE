@@ -10,12 +10,12 @@ import '../../models/models.dart';
 import '../widgets/common.dart';
 import '../widgets/operator_prompt.dart';
 
-/// Who is on which table for this shift.
+/// Who is on which table, now.
 ///
-/// Members rotate, so this is a property of the shift rather than of the
+/// Members rotate, so this is a property of the floor rather than of the
 /// person: packing_tables still holds the standing plan — the seat someone
-/// normally takes — and this overrides it for today. A shift nobody has seated
-/// shows that plan and says so, because "these are the usual seats" and "the
+/// normally takes — and this overrides it until changed again. A floor nobody
+/// has seated shows that plan and says so, because "these are the usual seats" and "the
 /// Supervisor has been round the floor" are different claims and the screen
 /// should not make the weaker one look like the stronger.
 class SeatingPanel extends ConsumerStatefulWidget {
@@ -36,14 +36,13 @@ class _SeatingPanelState extends ConsumerState<SeatingPanel> {
   @override
   Widget build(BuildContext context) {
     final seating = ref.watch(seatingProvider);
-    final locked = ref.watch(currentShiftProvider)?.finalised ?? false;
 
     return seating.when(
       skipLoadingOnReload: true,
       loading: () => const SpdLoader(size: 48),
       error: (e, _) {
         /* A console deployed ahead of its backend gets 404 from the seating
-           endpoints, and so does a shift that does not exist. This panel is
+           endpoints. This panel is
            additive: the rest of the screen worked before it and must go on
            working, so a 404 shows nothing rather than an error a Supervisor
            can do nothing about. Anything else is a real failure and is said
@@ -59,27 +58,43 @@ class _SeatingPanelState extends ConsumerState<SeatingPanel> {
 
         return Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const SectionTitle('Who is on which table'),
-            const SizedBox(height: 4),
-            BlurbText([
-              if (s.seated)
-                ('The seating for this shift. Change it whenever members rotate — '
-                    'a member signs in at the table they are given here.', false)
-              else ...[
-                ('Nobody has seated this shift yet', true),
-                (', so these are the standing seats from the table master. '
-                    'Save to make them the seating for this shift.', false),
-              ],
-            ]),
-            const SizedBox(height: 12),
+            SectionTitle(
+              'Who is on which table',
+              trailingWidget: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: Text(
+                    s.seated
+                        ? 'Change whenever members rotate · a member signs in at the table given here'
+                        : 'Standing seats from the table master · save to confirm',
+                    style: body(size: 11, color: s.seated ? Brand.txt3 : Brand.warn),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ...[
+                  const SizedBox(width: 8),
+                  if (dirty)
+                    GhostButton(
+                      label: 'Discard',
+                      onPressed: _saving ? null : () => setState(() { _draft = null; _error = null; }),
+                    ),
+                  const SizedBox(width: 6),
+                  GradButton(
+                    small: true,
+                    label: _saving ? 'Saving…' : 'Save seating',
+                    onPressed: !dirty || _saving ? null : () => _save(draft),
+                  ),
+                ],
+              ]),
+            ),
 
             if (_error != null) ...[
               AlertBox(tone: AlertTone.bad, title: 'Could not save the seating', message: _error!),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
             ],
 
             ResponsiveGrid(
-              columns: 4,
+              columns: 8,
               children: [
                 for (final t in s.tables)
                   TableCard(
@@ -100,7 +115,7 @@ class _SeatingPanelState extends ConsumerState<SeatingPanel> {
                               ),
                             ),
                         ],
-                        onChanged: locked || _saving
+                        onChanged: _saving
                             ? null
                             : (v) => setState(() {
                                   final next = Map<String, String?>.from(draft);
@@ -118,7 +133,7 @@ class _SeatingPanelState extends ConsumerState<SeatingPanel> {
                                 }),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 4),
                     /* The account seated above is who may sign in here. These
                        are the people actually standing at the bench, which is
                        a longer list and a different fact — most of them have
@@ -127,30 +142,13 @@ class _SeatingPanelState extends ConsumerState<SeatingPanel> {
                        left wrong, and it is what the ID label prints. */
                     OperatorNames(
                       tableNo: '${t['table_no']}',
-                      onEdit: locked
-                          ? null
-                          : () => showOperatorPrompt(context, ref, tableNo: '${t['table_no']}'),
+                      onEdit: () => showOperatorPrompt(context, ref, tableNo: '${t['table_no']}'),
                     ),
                   ]),
                   ),
               ],
             ),
 
-            if (!locked) ...[
-              const SizedBox(height: 12),
-              Row(children: [
-                GradButton(
-                  label: _saving ? 'Saving…' : 'Save seating',
-                  onPressed: !dirty || _saving ? null : () => _save(draft),
-                ),
-                const SizedBox(width: 10),
-                if (dirty)
-                  GhostButton(
-                    label: 'Discard',
-                    onPressed: _saving ? null : () => setState(() { _draft = null; _error = null; }),
-                  ),
-              ]),
-            ],
           ]),
         );
       },
@@ -160,10 +158,7 @@ class _SeatingPanelState extends ConsumerState<SeatingPanel> {
   Future<void> _save(Map<String, String?> draft) async {
     setState(() { _saving = true; _error = null; });
     try {
-      final shiftId = ref.read(currentShiftProvider)?.id;
-      if (shiftId == null) throw ApiException('No shift is selected');
-      await ref.read(repositoryProvider).saveShiftAssignments(
-            shiftId,
+      await ref.read(repositoryProvider).saveSeating(
             [for (final e in draft.entries) (tableNo: e.key, memberId: e.value)],
           );
       if (!mounted) return;
@@ -200,36 +195,35 @@ class TableStatusBoard extends ConsumerWidget {
         loading: () => const SpdLoader(size: 48),
         error: (e, _) => ErrorPanel(message: '$e', onRetry: () => invalidateAll(ref)),
         data: (list) => ResponsiveGrid(
-          columns: 4,
+          columns: 8,
           children: [
             for (final t in list)
               TableCard(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Text(t.tableNo, style: display(size: 21)),
-                    const Spacer(),
+                    Text(t.tableNo, style: display(size: 14)),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(t.memberName ?? 'Unstaffed',
+                          style: body(size: 11, color: Brand.txt3), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                     StatusPill(t.status),
                   ]),
-                  const SizedBox(height: 6),
-                  Text(t.memberName ?? 'Unstaffed', style: body(size: 12, color: Brand.txt3)),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 4),
                   if (t.allocatedLineRows.isEmpty)
-                    Text('No lines allocated', style: body(size: 12, color: Brand.txt3))
+                    Text('No lines allocated', style: body(size: 11, color: Brand.txt3))
                   else ...[
                     for (final l in t.allocatedLineRows.take(3))
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(children: [
-                          Flexible(child: Text(l.partNo, style: mono(size: 12), overflow: TextOverflow.ellipsis)),
-                          const SizedBox(width: 6),
-                          Text('· pend ${nf(l.pending)}', style: body(size: 12, color: Brand.txt3)),
-                        ]),
-                      ),
+                      Row(children: [
+                        Flexible(child: Text(l.partNo, style: mono(size: 11), overflow: TextOverflow.ellipsis)),
+                        const SizedBox(width: 4),
+                        Text('· pend ${nf(l.pending)}', style: body(size: 11, color: Brand.txt3)),
+                      ]),
                     if (t.allocatedLineRows.length > 3)
                       Text('+${t.allocatedLineRows.length - 3} more',
-                          style: body(size: 12, color: Brand.txt3)),
+                          style: body(size: 11, color: Brand.txt3)),
                   ],
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 5),
                   ProgressBar(percent: t.progressPct, thin: true),
                 ]),
               ),
@@ -252,34 +246,35 @@ class AllocationLog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final allocs = ref.watch(allocationsProvider);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionTitle('Allocation log'),
+      SectionTitle('Allocation log', trailing: '${allocs.value?.length ?? 0} in this view · withdraw a wrong one'),
       allocs.when(
         skipLoadingOnReload: true,
         loading: () => const SpdLoader(size: 40, fill: false),
         error: (e, _) => ErrorPanel(message: '$e', onRetry: () => invalidateAll(ref)),
         data: (list) => SpdTable(
+          maxHeight: 320,
           columns: const [
-            SpdCol('Part', width: 130),
-            SpdCol('Invoice', width: 110),
-            SpdCol('Table', width: 90),
-            SpdCol('Qty', right: true, width: 120),
-            SpdCol('Allocated at', width: 120),
-            SpdCol('By', width: 150),
-            SpdCol('Split reason', width: 260, wrap: true),
-            SpdCol('', right: true, width: 120),
+            SpdCol('Part', width: 110),
+            SpdCol('Invoice', width: 92),
+            SpdCol('Table', width: 56),
+            SpdCol('Qty', right: true, width: 90),
+            SpdCol('Allocated at', width: 104),
+            SpdCol('By', width: 120),
+            SpdCol('Split reason', width: 200),
+            SpdCol('', right: true, width: 96),
           ],
           rows: [
-            for (final a in list.take(15))
+            for (final a in list)
               SpdRow([
                 strongCell(a.partNo),
                 monoCell(a.invoiceNo),
                 strongCell(a.tableNo),
                 monoCell(a.qty == null ? 'Full (${nf(a.grnQty)})' : nf(a.qty)),
-                monoCell(fmtTs(a.allocatedAt)),
+                monoCell(fmtDateTime(a.allocatedAt)),
                 cell(a.allocatedByName),
                 a.reason.isEmpty
-                    ? Text('—', style: body(size: 13, color: Brand.txt3))
-                    : wrapCell(a.reason),
+                    ? Text('—', style: body(size: 12, color: Brand.txt3))
+                    : Tooltip(message: a.reason, child: cell(a.reason)),
                 // BR-04 refuses a second table for a line, so without this a
                 // line sent to the wrong table stays there for the whole
                 // shift. The server still decides: once anything has been
