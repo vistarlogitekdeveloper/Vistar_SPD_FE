@@ -1107,16 +1107,10 @@ class _OperatorRepo extends SpdRepository {
   List<String>? sent;
 
   @override
-  Future<List<Shift>> shifts() async => [
-        Shift(const {'id': 'A-2026-09-30', 'label': 'Shift A', 'status': 'Open'}),
-      ];
+  Future<Map<String, List<String>>> operators() async => existing;
 
   @override
-  Future<Map<String, List<String>>> shiftOperators(String shiftId) async => existing;
-
-  @override
-  Future<List<String>> saveTableOperators(
-      String shiftId, String tableNo, List<String> names) async {
+  Future<List<String>> saveTableOperators(String tableNo, List<String> names) async {
     toTable = tableNo;
     sent = names;
     return names;

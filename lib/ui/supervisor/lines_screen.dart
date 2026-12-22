@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../data/providers.dart';
 import '../../models/models.dart';
 import '../widgets/common.dart';
+import '../widgets/scope_bar.dart';
 import '../widgets/line_detail.dart';
 import 'allocation_screen.dart' show AllocationLog, SeatingPanel, TableStatusBoard, showAllocateDialog;
 import 'labels_screen.dart' show showLabelDialog;
@@ -39,18 +40,16 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
   Widget build(BuildContext context) {
     final f = ref.watch(linesFilterProvider);
     final async = ref.watch(linesProvider);
-    final locked = ref.watch(currentShiftProvider)?.finalised ?? false;
     /* The same two roles the part-master endpoints let write. Management
-       reads the floor and does not change it. A finalised shift is a record
-       of what happened, so its pouch counts are not up for revision. */
+       reads the floor and does not change it. */
     final role = ref.watch(sessionProvider).user?.roleKey;
-    final canSetMoq = !locked && (role == 'admin' || role == 'supervisor');
+    final canSetMoq = role == 'admin' || role == 'supervisor';
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       PageHeader(
-        crumb: 'GRN ·',
+        crumb: 'GRN',
         accent: 'Lines',
-        title: 'Invoice-wise / part-number-wise GRN',
+        title: 'Invoice / part lines',
         blurb: 'Imported GRN data grouped by invoice with live packed and pending quantities. '
             'Select lines for label printing or table allocation — the manual invoice-wise '
             'preparation step is gone.',
@@ -66,10 +65,11 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
          seats a member or shows how a table is doing. Allocating stays a row
          action below, and the log at the foot is how it is undone. */
       const SeatingPanel(),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
       const TableStatusBoard(),
-      const SizedBox(height: 24),
+      const SizedBox(height: 8),
 
+      ScopeBar(provider: workScopeProvider),
       FilterBar(
         onReset: () {
           _q.clear();
@@ -81,7 +81,7 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
             bottom: 0,
             child: TextField(
               controller: _q,
-              style: body(size: 13),
+              style: body(size: 12.5),
               decoration: const InputDecoration(hintText: 'Part, description…'),
               onChanged: (v) => _setFilter(f.copyWith(q: v)),
             ),
@@ -142,21 +142,26 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
           // The prototype repeats the invoice only on the first line of a group
           // and shows a ditto mark below it, so the eye reads the grouping.
           var lastInvoice = '';
-          return SpdTable(
+          final grn = page.lines.fold<num>(0, (n, l) => n + l.grnQty);
+          final pend = page.lines.fold<num>(0, (n, l) => n + l.pending);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SectionTitle('Lines',
+                trailing: '${page.lines.length} lines · GRN ${nf(grn)} · pending ${nf(pend)} · click a row for detail'),
+            SpdTable(
             columns: const [
-              SpdCol('Invoice', width: 108),
-              SpdCol('Part Number', width: 128),
-              SpdCol('Description', width: 200),
-              SpdCol('Vendor', width: 170),
-              SpdCol('GRN Date', width: 110),
-              SpdCol('GRN Qty', right: true, width: 106),
-              SpdCol('MOQ', right: true, width: 80),
-              SpdCol('Pouches', right: true, width: 92),
-              SpdCol('Packed', right: true, width: 92),
-              SpdCol('Pending', right: true, width: 92),
-              SpdCol('Status', width: 128),
-              SpdCol('Adjusted', right: true, width: 100),
-              SpdCol('', right: true, width: 272),
+              SpdCol('Invoice', width: 92),
+              SpdCol('GRN Date', width: 90),
+              SpdCol('Part No.', width: 108),
+              SpdCol('Description', width: 170),
+              SpdCol('Vendor', width: 130),
+              SpdCol('GRN Qty', right: true, width: 76),
+              SpdCol('MOQ', right: true, width: 66),
+              SpdCol('Pch', right: true, width: 52),
+              SpdCol('Packed', right: true, width: 64),
+              SpdCol('Pending', right: true, width: 64),
+              SpdCol('Status', width: 92),
+              SpdCol('W/off', right: true, width: 52),
+              SpdCol('', right: true, width: 196),
             ],
             rows: [
               for (final l in page.lines)
@@ -176,10 +181,10 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
                           // ditto derives from, it reads the same, and Manrope
                           // has it.
                           : Text('”', style: body(size: 15, color: Brand.txt3)),
+                      monoCell(fmtD(l.grnDate)),
                       strongCell(l.partNo),
                       cell(l.partDesc),
                       cell(l.vendor),
-                      monoCell(fmtD(l.grnDate)),
                       monoCell('${nf(l.grnQty)} ${l.uom}'),
                       /* FR-3.5 — how many pouches the MOQ makes of this line,
                          which until now was visible nowhere on this screen.
@@ -227,15 +232,16 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
                       l.hasWriteOff
                           ? monoCell(nf(l.adjusted), color: Brand.warn)
                           : Text('—',
-                              style: mono(size: 13, color: Brand.txt3),
+                              style: mono(size: 12, color: Brand.txt3),
                               textAlign: TextAlign.right),
                       Row(mainAxisSize: MainAxisSize.min, children: [
-                        GhostButton(
-                          label: 'Label',
+                        IconTile(
                           icon: Icons.sell_outlined,
-                          onPressed: () => showLabelDialog(context, ref, l.id),
+                          tooltip: 'Print labels for this line',
+                          size: 26,
+                          onTap: () => showLabelDialog(context, ref, l.id),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 4),
 
                         /* BR-01 — the remainder nobody will pack. Pending is
                            computed, so there is nothing here to type over; what
@@ -247,10 +253,10 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
                           IconTile(
                             icon: Icons.exposure_outlined,
                             tooltip: 'Adjust the outstanding quantity',
-                            size: 32,
-                            onTap: locked ? null : () => showAdjustQtyDialog(context, ref, l),
+                            size: 26,
+                            onTap: () => showAdjustQtyDialog(context, ref, l),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 4),
                         ],
 
                         /* FR-4.1 — a line can be on several tables, so the ones
@@ -270,15 +276,15 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
                           IconTile(
                             icon: Icons.add_rounded,
                             tooltip: 'Allocate to another table',
-                            size: 32,
-                            onTap: locked ? null : () => showAllocateDialog(context, ref, l),
+                            size: 26,
+                            onTap: () => showAllocateDialog(context, ref, l),
                           ),
                         ] else
                           GradButton(
                             label: 'Allocate',
                             icon: Icons.table_chart_outlined,
                             small: true,
-                            onPressed: locked ? null : () => showAllocateDialog(context, ref, l),
+                            onPressed: () => showAllocateDialog(context, ref, l),
                           ),
                       ]),
                     ],
@@ -287,11 +293,12 @@ class _LinesScreenState extends ConsumerState<LinesScreen> {
                 }(),
             ],
             emptyMessage: 'No line matches the filter.',
-          );
+          ),
+          ]);
         },
       ),
 
-      const SizedBox(height: 24),
+      const SizedBox(height: 8),
       const AllocationLog(),
     ]);
   }
@@ -312,10 +319,9 @@ class _SetMoqCell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Align(
         alignment: Alignment.centerRight,
-        child: GhostButton(
-          label: 'Set',
-          icon: Icons.edit_outlined,
-          onPressed: () => showSetMoqDialog(context, ref, line),
+        child: Tooltip(
+          message: 'Not in the part master — set its pack size',
+          child: GhostButton(label: 'Set', onPressed: () => showSetMoqDialog(context, ref, line)),
         ),
       );
 }
@@ -336,7 +342,7 @@ Future<void> showSetMoqDialog(BuildContext context, WidgetRef ref, GrnLine line)
         title: 'This writes to the part master',
         message: 'The MOQ is how many pieces go in one pouch, so it decides how many labels '
             'this line prints. It is saved against ${line.partNo} exactly — other variants of '
-            'the same code are not touched — and every line of this part in an open shift is '
+            'the same code are not touched — and every line of this part with work left is '
             're-split straight away.',
       ),
       const SizedBox(height: 14),

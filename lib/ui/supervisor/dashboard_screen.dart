@@ -8,6 +8,7 @@ import '../../data/providers.dart';
 import '../../data/repository.dart';
 import '../widgets/common.dart';
 import '../widgets/line_detail.dart';
+import '../widgets/scope_bar.dart';
 
 /// UC-09 / FR-11 — the real-time dashboard: headline reconciliation, table- and
 /// member-wise productivity, and the colour-coded invoice/part status.
@@ -40,48 +41,108 @@ class _Body extends ConsumerWidget {
     final maxTableQty = data.tables.fold<num>(1, (m, t) => t.packed > m ? t.packed : m);
     final maxMemberQty = data.members.fold<num>(1, (m, x) => x.qty > m ? x.qty : m);
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      PageHeader(
-        crumb: 'Overview ·',
-        accent: 'Live Dashboard',
-        title: 'SPD pre-packing dashboard',
-        blurbWidget: BlurbText([
-          (data.shift.label, true),
-          (' · ${data.shift.status} · auto-refresh ${data.refreshSeconds}s · last updated ', false),
-          (fmtTs(data.generatedAt.toIso8601String()), true),
-          ('. Toggle ', false),
-          ('Floor live', true),
-          (' in the top bar to keep it current as tables submit.', false),
-        ]),
-        actions: [
-          GhostButton(label: 'Refresh', icon: Icons.refresh_rounded, onPressed: () => invalidateAll(ref)),
-          if (role == 'supervisor')
-            GradButton(
-              label: 'Review & finalise',
-              icon: Icons.visibility_outlined,
-              small: true,
-              onPressed: () => context.go('/review'),
+    final occupied = data.tables.where((t) => t.status == 'Occupied').length;
+    final wide = MediaQuery.sizeOf(context).width > 1100;
+
+    final tablesPanel = Panel(
+      title: 'Tables',
+      trailingText: '$occupied / ${data.tables.length} occupied',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (data.tables.isEmpty) Text('No tables set up.', style: body(size: 12, color: Brand.txt3)),
+        for (final t in data.tables)
+          BarRow(
+            label: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: t.tableNo, style: body(size: 11.5, weight: FontWeight.w700)),
+                TextSpan(
+                  text: t.memberName == null ? ' · unstaffed' : ' · ${t.memberName!.split(' ').first}',
+                  style: body(size: 11.5, weight: FontWeight.w600, color: t.memberName == null ? Brand.txt3 : Brand.txt2),
+                ),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
+            value: '${nf(t.packed)} qty · ${t.lines} lines · ${t.status}',
+            percent: pct(t.packed, maxTableQty),
+          ),
+      ]),
+    );
+
+    final membersPanel = Panel(
+      title: 'Members',
+      trailingText: 'packed in this view',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (data.members.isEmpty) Text('No submissions yet.', style: body(size: 12, color: Brand.txt3)),
+        for (final m in data.members)
+          BarRow(
+            leading: Avatar(m.name, size: 16),
+            label: Text(m.name, style: body(size: 11.5, weight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+            value: '${nf(m.qty)} qty · ${m.lines} lines · ${m.pouches} pch · ${m.boxes} box',
+            percent: pct(m.qty, maxMemberQty),
+          ),
+      ]),
+    );
+
+    final grnPanel = Panel(
+      title: 'GRNs still to complete',
+      trailingText: '${data.pendingGrns.length} open · oldest first',
+      child: SpdTable(
+        maxHeight: 300,
+        emptyMessage: 'Every GRN uploaded is fully packed.',
+        columns: const [
+          SpdCol('GRN', width: 96),
+          SpdCol('GRN Date', width: 90),
+          SpdCol('Lines left', right: true, width: 64),
+          SpdCol('Pending', right: true, width: 64),
+        ],
+        rows: [
+          for (final g in data.pendingGrns)
+            SpdRow([
+              Tooltip(message: '${g['file_name']}', child: monoCell('${g['batch_id']}')),
+              monoCell(fmtD(g['grn_date'])),
+              monoCell('${g['lines_pending']}/${g['lines']}'),
+              monoCell(nf(g['pending_qty']), color: Brand.warn),
+            ]),
         ],
       ),
+    );
 
-      // FR-11.1 — the headline reconciliation tiles.
-      ResponsiveGrid(columns: 3, children: [
-        KpiCard(icon: Icons.storage_rounded, value: nf(st.grn), caption: 'Total GRN quantity'),
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      PageHeader(
+        crumb: 'Overview',
+        accent: 'Live',
+        title: 'Dashboard',
+        blurbWidget: BlurbText([
+          ('Auto-refresh every ${data.refreshSeconds}s while ', false),
+          ('Floor live', true),
+          (' is on in the top bar. Last updated ', false),
+          (fmtTs(data.generatedAt.toIso8601String()), true),
+          ('. Pending is always what is left on each line today, whatever dates are picked.', false),
+        ]),
+        actions: [
+          Text('Updated ${fmtTs(data.generatedAt.toIso8601String())}', style: body(size: 11, color: Brand.txt3)),
+          GhostButton(label: 'Refresh', icon: Icons.refresh_rounded, onPressed: () => invalidateAll(ref)),
+          if (role == 'supervisor')
+            GradButton(label: 'Review', icon: Icons.visibility_outlined, small: true, onPressed: () => context.go('/review')),
+        ],
+      ),
+      ScopeBar(provider: workScopeProvider),
+
+      // FR-11.1 — the headline reconciliation, one compact strip.
+      ResponsiveGrid(columns: 8, children: [
+        KpiCard(icon: Icons.storage_rounded, value: nf(st.grn), caption: 'GRN qty'),
         KpiCard(
           icon: Icons.check_rounded,
           value: nf(st.packed),
-          caption: 'Packed quantity',
+          caption: 'Packed qty',
           gradient: true,
           extra: DeltaChip('${st.completionPct}%'),
         ),
-        KpiCard(icon: Icons.schedule_rounded, value: nf(st.pending), caption: 'Pending quantity (GRN − packed)'),
-      ]),
-      const SizedBox(height: 14),
-      ResponsiveGrid(columns: 4, children: [
+        KpiCard(icon: Icons.schedule_rounded, value: nf(st.pending), caption: 'Pending qty'),
         KpiCard(icon: Icons.format_list_bulleted_rounded, value: '${st.linesPacked} / ${st.lines}', caption: 'Lines packed'),
         KpiCard(icon: Icons.inventory_2_outlined, value: nf(st.pouches), caption: 'Pouches'),
         KpiCard(icon: Icons.all_inbox_rounded, value: nf(st.boxes), caption: 'Boxes'),
+        KpiCard(icon: Icons.receipt_long_outlined, value: '${st.txns}', caption: 'Txns · ${data.hourlyCount} hourly today'),
         KpiCard(
           icon: Icons.warning_amber_rounded,
           value: '${st.excOpen}',
@@ -89,128 +150,43 @@ class _Body extends ConsumerWidget {
           extra: st.excOpen > 0 ? const DeltaChip('review', tone: PillTone.bad) : null,
         ),
       ]),
-      const SizedBox(height: 18),
+      const SizedBox(height: 8),
 
-      // The backlog, across shifts rather than just this one. Everything above
-      // describes the shift on screen; a GRN left unfinished on an earlier
-      // shift would never appear there, and it is the one most worth chasing.
-      // Shown to whoever can reach the dashboard at all.
-      if (data.pendingGrns.isNotEmpty) ...[
-        SectionTitle(
-          'GRNs still to complete',
-          trailing: '${data.pendingGrns.length} open · oldest first · all shifts',
-        ),
-        SpdTable(
-          maxHeight: 260,
-          emptyMessage: 'Every GRN uploaded so far is fully packed.',
-          columns: const [
-            SpdCol('GRN', width: 128),
-            SpdCol('File', width: 220),
-            SpdCol('Shift', width: 150),
-            SpdCol('Date', width: 104),
-            SpdCol('Lines left', right: true, width: 100),
-            SpdCol('Pending qty', right: true, width: 112),
-          ],
-          rows: [
-            for (final g in data.pendingGrns)
-              SpdRow([
-                Text('${g['batch_id']}', style: body(size: 13)),
-                Text('${g['file_name']}', style: body(size: 13), overflow: TextOverflow.ellipsis),
-                Text('${g['shift_label']}', style: body(size: 13), overflow: TextOverflow.ellipsis),
-                Text('${g['shift_date']}', style: body(size: 13)),
-                Text('${g['lines_pending']} / ${g['lines']}', style: body(size: 13)),
-                Text(nf(g['pending_qty']), style: body(size: 13)),
-              ]),
-          ],
-        ),
-        const SizedBox(height: 18),
+      if (wide)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: tablesPanel),
+          const SizedBox(width: 8),
+          Expanded(flex: 3, child: membersPanel),
+          const SizedBox(width: 8),
+          Expanded(flex: 4, child: grnPanel),
+        ])
+      else ...[
+        ResponsiveGrid(columns: 2, children: [tablesPanel, membersPanel]),
+        const SizedBox(height: 8),
+        grnPanel,
       ],
-
-      SplitPane(
-        sideFirst: true,
-        sideWidth: 320,
-        side: Panel(
-          title: 'Shift completion',
-          child: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 8, 0, 14),
-              child: Center(child: RingProgress(percent: st.completionPct, label: 'Packed')),
-            ),
-            KeyValues([
-              ('GRN batch', data.batchId ?? '—'),
-              ('Transactions', '${st.txns}'),
-              ('Tables occupied',
-                  '${data.tables.where((t) => t.status == 'Occupied').length} / ${data.tables.length}'),
-              ('Hourly reports sent', '${data.hourlyCount}'),
-              ('Shift status',
-                  data.shift.status + (data.shift.resubmits > 0 ? ' · rev ${data.shift.resubmits + 1}' : '')),
-            ]),
-          ]),
-        ),
-        main: Panel(
-          title: 'Table-wise productivity',
-          trailingText: 'packed qty · lines · status',
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (final t in data.tables)
-              BarRow(
-                label: Text.rich(
-                  TextSpan(children: [
-                    TextSpan(text: t.tableNo, style: body(size: 12.5, weight: FontWeight.w700)),
-                    TextSpan(
-                      text: t.memberName == null
-                          ? ' · unstaffed'
-                          : ' · ${t.memberName!.split(' ').first}',
-                      style: body(
-                        size: 12.5,
-                        weight: FontWeight.w700,
-                        color: t.memberName == null ? Brand.txt3 : Brand.txt,
-                      ),
-                    ),
-                  ]),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                value: '${nf(t.packed)} qty · ${t.lines} lines · ${t.status}',
-                percent: pct(t.packed, maxTableQty),
-              ),
-            const Hairline(),
-            const SectionTitle('Member-wise productivity'),
-            if (data.members.isEmpty)
-              Text('No submissions yet.', style: body(size: 13, color: Brand.txt3))
-            else
-              for (final m in data.members)
-                BarRow(
-                  leading: Avatar(m.name, size: 27),
-                  label: Text(m.name,
-                      style: body(size: 12.5, weight: FontWeight.w700),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                  value: '${nf(m.qty)} qty · ${m.lines} lines · ${m.pouches} pouches · ${m.boxes} boxes',
-                  percent: pct(m.qty, maxMemberQty),
-                ),
-          ]),
-        ),
-      ),
-      const SizedBox(height: 18),
+      const SizedBox(height: 8),
 
       // FR-11.3 — invoice/part status, colour-coded, with the drill-down.
-      const SectionTitle('Invoice / part status', trailing: 'colour-coded · click a row to drill down'),
+      SectionTitle('Invoice / part status', trailing: '${data.lines.length} lines · click a row for detail'),
       SpdTable(
         columns: const [
-          SpdCol('Invoice', width: 108),
-          SpdCol('Part Number', width: 128),
-          SpdCol('Description', width: 210),
-          SpdCol('Vendor', width: 178),
-          SpdCol('GRN Qty', right: true, width: 96),
-          SpdCol('Packed', right: true, width: 92),
-          SpdCol('Pending', right: true, width: 92),
-          SpdCol('Table(s)', width: 108),
-          SpdCol('Status', width: 128),
+          SpdCol('GRN Date', width: 90),
+          SpdCol('Invoice', width: 96),
+          SpdCol('Part No.', width: 112),
+          SpdCol('Description', width: 180),
+          SpdCol('Vendor', width: 140),
+          SpdCol('GRN Qty', right: true, width: 72),
+          SpdCol('Packed', right: true, width: 68),
+          SpdCol('Pending', right: true, width: 68),
+          SpdCol('Table(s)', width: 72),
+          SpdCol('Status', width: 96),
         ],
         rows: [
           for (final l in data.lines)
             SpdRow(
               [
+                monoCell(fmtD(l.grnDate)),
                 monoCell(l.invoiceNo),
                 strongCell(l.partNo),
                 cell(l.partDesc),
@@ -224,7 +200,7 @@ class _Body extends ConsumerWidget {
               onTap: () => showLineDetail(context, ref, l.id),
             ),
         ],
-        emptyMessage: 'No GRN lines for this shift yet — upload the GRN report.',
+        emptyMessage: 'No GRN lines in this view.',
       ),
     ]);
   }

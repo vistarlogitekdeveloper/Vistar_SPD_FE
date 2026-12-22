@@ -237,8 +237,8 @@ Future<void> showSetPartMoqDialog(
         title: current == null ? 'This part has no pack size yet' : 'This changes the pack size',
         message: 'The MOQ is how many pieces go in one pouch, so it decides how many labels '
             'a GRN line of this part becomes. It is saved against $partNo exactly — other '
-            'variants of the same code are not touched — and every line of this part in an '
-            'open shift is re-split straight away.',
+            'variants of the same code are not touched — and every line of this part with '
+            'work left is re-split straight away.',
       ),
       const SizedBox(height: 14),
       Field(
@@ -390,7 +390,8 @@ Future<void> showPartLines(BuildContext context, WidgetRef ref, String partNo) a
             SpdCol('Part on the GRN', width: 160),
             SpdCol('Quantity', right: true, width: 120),
             SpdCol('Pouches', right: true, width: 110),
-            SpdCol('Shift', width: 180),
+            SpdCol('Batch', width: 110),
+            SpdCol('Uploaded', width: 120),
           ],
           rows: [
             for (final l in lines)
@@ -403,7 +404,8 @@ Future<void> showPartLines(BuildContext context, WidgetRef ref, String partNo) a
                 monoCell('${l['part_no']}'),
                 monoCell('${nf(l['grn_qty'])} ${l['uom'] ?? ''}'),
                 monoCell(nf(l['label_count'] ?? 1)),
-                cell('${l['shift_label'] ?? l['shift_id']}'),
+                monoCell('${l['batch_id'] ?? ''}'),
+                monoCell(fmtDateTime(l['uploaded_at'])),
               ]),
           ],
         ),

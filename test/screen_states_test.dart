@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:spd_frontend/core/api.dart';
 import 'package:spd_frontend/core/theme.dart';
 import 'package:spd_frontend/data/providers.dart';
+import 'package:spd_frontend/core/scope.dart';
 import 'package:spd_frontend/data/repository.dart';
 import 'package:spd_frontend/models/models.dart';
 import 'package:spd_frontend/ui/admin/config_screen.dart';
@@ -73,7 +74,7 @@ void main() {
         ),
       ),
     ));
-    // The failure travels shifts -> selectedShift -> scope -> the screen's
+    // The failure travels the scope -> the screen's
     // own provider, a microtask turn each. pumpAndSettle cannot be used to wait
     // it out: SpdLoader breathes on a repeating animation and would time out.
     /* Long enough for every retry timer to have fired. Stopping earlier leaves
@@ -215,25 +216,23 @@ class _DownRepo extends SpdRepository {
   Never _down() => throw ApiException('No connection to the SPD server');
 
   @override
-  Future<List<Shift>> shifts() async => _down();
+  Future<DashboardPage> dashboard(DateScope scope) async => _down();
   @override
-  Future<DashboardPage> dashboard(String shiftId) async => _down();
+  Future<LinesPage> lines({required DateScope scope, String invoice = '', String vendor = '', String status = '', String q = '', String table = '', String member = ''}) async => _down();
   @override
-  Future<LinesPage> lines({required String shiftId, String invoice = '', String vendor = '', String status = '', String q = '', String table = '', String member = ''}) async => _down();
+  Future<List<GrnBatch>> grnBatches({String? from, String? to}) async => _down();
   @override
-  Future<List<GrnBatch>> grnBatches({String? shiftId}) async => _down();
+  Future<List<TableStat>> tables(DateScope scope) async => _down();
   @override
-  Future<List<TableStat>> tables(String shiftId) async => _down();
+  Future<List<Allocation>> allocations(DateScope scope) async => _down();
   @override
-  Future<List<Allocation>> allocations(String shiftId) async => _down();
+  Future<List<LabelPrint>> labelLog(DateScope scope) async => _down();
   @override
-  Future<List<LabelPrint>> labelLog(String shiftId) async => _down();
+  Future<ReviewPage> review(DateScope scope, {bool openExceptions = false}) async => _down();
   @override
-  Future<ReviewPage> review(String shiftId) async => _down();
+  Future<HourlyPage> hourly({String? from, String? to}) async => _down();
   @override
-  Future<HourlyPage> hourly(String shiftId) async => _down();
-  @override
-  Future<MisPage> mis({required String shiftId, String dim = 'line', String invoice = '', String table = '', String member = ''}) async => _down();
+  Future<MisPage> mis({required DateScope scope, String dim = 'line', String invoice = '', String vendor = '', String part = '', String q = '', String status = '', String table = '', String member = ''}) async => _down();
   @override
   Future<AuditPage> audit({String action = '', String q = '', int limit = 300}) async => _down();
   @override
@@ -241,19 +240,18 @@ class _DownRepo extends SpdRepository {
   @override
   Future<SpdConfig> config() async => _down();
   @override
-  Future<MemberQueue> myQueue({required String shiftId, String? table, String? member}) async => _down();
+  Future<MemberQueue> myQueue({String? table, String? member}) async => _down();
   @override
-  Future<List<PackingTxn>> myHistory({String? shiftId, String? member}) async => _down();
+  Future<List<PackingTxn>> myHistory({String? from, String? to, String? member}) async => _down();
   @override
-  Future<List<Map<String, dynamic>>> notifications(String shiftId) async => _down();
+  Future<List<Map<String, dynamic>>> notifications() async => _down();
   @override
-  Future<Facets> facets(String shiftId) async => _down();
+  Future<Facets> facets(DateScope scope) async => _down();
   @override
   Future<LabelPreview> labelPreview(String lineId) async => _down();
 }
 
-/// Answers the shift list — so a shift is selected and the data providers
-/// actually run — and then never answers anything else.
+/// Answers nothing at all, so every data provider stays in flight.
 class _SlowRepo extends SpdRepository {
   _SlowRepo() : super(ApiClient(baseUrl: 'http://127.0.0.1:1/api'));
 
@@ -276,31 +274,23 @@ class _SlowRepo extends SpdRepository {
   }
 
   @override
-  Future<List<Shift>> shifts() async => [
-        Shift(const {
-          'id': 'A-2026-09-09', 'label': 'Shift A · 09-Sep-2026',
-          'shift_date': '2026-09-09', 'status': 'Open', 'resubmits': 0,
-        }),
-      ];
-
+  Future<DashboardPage> dashboard(DateScope scope) => _hang();
   @override
-  Future<DashboardPage> dashboard(String shiftId) => _hang();
+  Future<LinesPage> lines({required DateScope scope, String invoice = '', String vendor = '', String status = '', String q = '', String table = '', String member = ''}) => _hang();
   @override
-  Future<LinesPage> lines({required String shiftId, String invoice = '', String vendor = '', String status = '', String q = '', String table = '', String member = ''}) => _hang();
+  Future<List<GrnBatch>> grnBatches({String? from, String? to}) => _hang();
   @override
-  Future<List<GrnBatch>> grnBatches({String? shiftId}) => _hang();
+  Future<List<TableStat>> tables(DateScope scope) => _hang();
   @override
-  Future<List<TableStat>> tables(String shiftId) => _hang();
+  Future<List<Allocation>> allocations(DateScope scope) => _hang();
   @override
-  Future<List<Allocation>> allocations(String shiftId) => _hang();
+  Future<List<LabelPrint>> labelLog(DateScope scope) => _hang();
   @override
-  Future<List<LabelPrint>> labelLog(String shiftId) => _hang();
+  Future<ReviewPage> review(DateScope scope, {bool openExceptions = false}) => _hang();
   @override
-  Future<ReviewPage> review(String shiftId) => _hang();
+  Future<HourlyPage> hourly({String? from, String? to}) => _hang();
   @override
-  Future<HourlyPage> hourly(String shiftId) => _hang();
-  @override
-  Future<MisPage> mis({required String shiftId, String dim = 'line', String invoice = '', String table = '', String member = ''}) => _hang();
+  Future<MisPage> mis({required DateScope scope, String dim = 'line', String invoice = '', String vendor = '', String part = '', String q = '', String status = '', String table = '', String member = ''}) => _hang();
   @override
   Future<AuditPage> audit({String action = '', String q = '', int limit = 300}) => _hang();
   @override
@@ -308,13 +298,13 @@ class _SlowRepo extends SpdRepository {
   @override
   Future<SpdConfig> config() => _hang();
   @override
-  Future<MemberQueue> myQueue({required String shiftId, String? table, String? member}) => _hang();
+  Future<MemberQueue> myQueue({String? table, String? member}) => _hang();
   @override
-  Future<List<PackingTxn>> myHistory({String? shiftId, String? member}) => _hang();
+  Future<List<PackingTxn>> myHistory({String? from, String? to, String? member}) => _hang();
   @override
-  Future<List<Map<String, dynamic>>> notifications(String shiftId) => _hang();
+  Future<List<Map<String, dynamic>>> notifications() => _hang();
   @override
-  Future<Facets> facets(String shiftId) => _hang();
+  Future<Facets> facets(DateScope scope) => _hang();
   @override
   Future<LabelPreview> labelPreview(String lineId) => _hang();
 }

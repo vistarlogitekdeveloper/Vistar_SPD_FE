@@ -30,9 +30,6 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
   List<Map<String, dynamic>> _errorRows = const [];
 
   Future<void> _pickAndUpload({bool confirm = false, String reason = '', PlatformFile? reuse}) async {
-    final shiftId = ref.read(selectedShiftProvider);
-    if (shiftId == null) return;
-
     final PlatformFile file;
     if (reuse != null) {
       file = reuse;
@@ -60,7 +57,6 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
 
     try {
       final res = await ref.read(repositoryProvider).uploadGrn(
-            shiftId: shiftId,
             filename: file.name,
             bytes: bytes,
             confirm: confirm,
@@ -109,7 +105,7 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
       subtitle: 'BR-08 · double-counting protection',
       content: (context, setModalState) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AlertBox(tone: AlertTone.warn, title: file.name, message: e.message),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         if (rows.isNotEmpty)
           SpdTable(
             columns: const [
@@ -129,7 +125,7 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
             ],
             maxHeight: 260,
           ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         Field(
           label: 'Reason for intentional re-upload',
           required: true,
@@ -182,52 +178,29 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
   @override
   Widget build(BuildContext context) {
     final cfg = ref.watch(configProvider).value ?? SpdConfig.empty();
-    final shift = ref.watch(currentShiftProvider);
     final batches = ref.watch(grnBatchesProvider);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const PageHeader(
-        crumb: 'GRN ·',
+        crumb: 'GRN',
         accent: 'Upload',
-        title: 'GRN upload & import history',
-        blurb: 'Upload the day-wise GRN report exported from SAP (.xlsx / .csv). The file is '
-            'validated column by column before import — no more copy-paste into the Excel master.',
+        title: 'GRN upload',
+        blurb: 'Upload the GRN report exported from SAP (.xlsx / .csv), any time of day. The file is '
+            'validated column by column before import, and each row keeps its own GRN date from the '
+            'file. Lines join the open work straight away — there is no shift to pick.',
       ),
 
       ResponsiveGrid(columns: 2, children: [
         Panel(
           title: 'Upload SAP GRN export',
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Field(
-              label: 'Shift / date',
-              hint: 'Switch shift from the picker in the top bar.',
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                decoration: BoxDecoration(
-                  color: Brand.field,
-                  border: Border.all(color: Brand.fieldLine),
-                  borderRadius: BorderRadius.circular(Brand.rSm),
-                ),
-                child: Row(children: [
-                  Expanded(child: Text(shift?.label ?? '—', style: body(size: 14))),
-                  StatusPill(shift?.status ?? 'Open'),
-                ]),
-              ),
-            ),
-            if (shift?.finalised == true)
-              AlertBox(
-                tone: AlertTone.warn,
-                title: 'This shift is finalised (BR-06)',
-                message: 'Reopen it from Review & Finalise before importing more GRN data.',
-              )
-            else
-              DropZone(
+            DropZone(
                 title: 'Drop GRN_SAP_EXPORT.xlsx / .csv here',
                 subtitle: 'or click to browse · validated against ${cfg.grnCols.length} required columns before import',
                 onTap: _busy ? null : () => _pickAndUpload(),
               ),
             if (_busy) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               Row(children: [
                 SizedBox(
                   width: 16,
@@ -239,7 +212,7 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
               ]),
             ],
             if (_result != null) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               AlertBox(
                 tone: _result!.rejected > 0 ? AlertTone.warn : AlertTone.ok,
                 title: _result!.rejected > 0 ? 'GRN imported with rejections' : 'GRN imported',
@@ -249,7 +222,7 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
               ),
             ],
             if (_error != null) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               AlertBox(
                 tone: AlertTone.bad,
                 title: 'Upload rejected — file failed validation (FR-1.3)',
@@ -258,7 +231,7 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
             ],
             // FR-1.3 — the exact row and column of every problem.
             if (_errorRows.isNotEmpty) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               SpdTable(
                 columns: const [
                   SpdCol('Row', width: 80),
@@ -319,33 +292,40 @@ class _GrnUploadScreenState extends ConsumerState<GrnUploadScreen> {
         ),
       ]),
 
-      const SizedBox(height: 18),
-      const SectionTitle('Import history (FR-1.6)'),
+      const SizedBox(height: 8),
+      SectionTitle('Import history (FR-1.6)', trailing: '${batches.value?.length ?? 0} latest uploads'),
       batches.when(
         skipLoadingOnReload: true,
         loading: () => const SpdLoader(size: 40, fill: false),
         error: (e, _) => ErrorPanel(message: '$e', onRetry: () => invalidateAll(ref)),
         data: (list) => SpdTable(
+          maxHeight: 420,
           columns: const [
-            SpdCol('Batch', width: 120),
-            SpdCol('File', width: 250),
-            SpdCol('Shift', width: 180),
-            SpdCol('Uploaded', width: 180),
-            SpdCol('By', width: 150),
-            SpdCol('Rows', right: true, width: 80),
-            SpdCol('Rejected', right: true, width: 92),
-            SpdCol('Status', width: 120),
-            SpdCol('', right: true, width: 110),
+            SpdCol('Batch', width: 104),
+            SpdCol('File', width: 200),
+            SpdCol('GRN Date', width: 130),
+            SpdCol('Uploaded', width: 110),
+            SpdCol('By', width: 120),
+            SpdCol('Invoices', right: true, width: 60),
+            SpdCol('Rows', right: true, width: 52),
+            SpdCol('GRN Qty', right: true, width: 76),
+            SpdCol('Rejected', right: true, width: 64),
+            SpdCol('Status', width: 80),
+            SpdCol('', right: true, width: 84),
           ],
           rows: [
             for (final b in list)
               SpdRow([
                 strongCell(b.id),
-                monoCell(b.fileName),
-                cell(b.shiftLabel),
+                Tooltip(message: b.fileName, child: monoCell(b.fileName)),
+                monoCell(b.grnFrom.isEmpty
+                    ? ''
+                    : (b.grnFrom == b.grnTo ? fmtD(b.grnFrom) : '${fmtD(b.grnFrom)} – ${fmtD(b.grnTo)}')),
                 monoCell(fmtDateTime(b.uploadedAt)),
                 cell(b.uploadedByName),
+                monoCell('${b.invoices}'),
                 monoCell('${b.rowCount}'),
+                monoCell(nf(b.grnQty)),
                 monoCell('${b.rejectedCount}', color: b.rejectedCount > 0 ? Brand.warn : null),
                 Pill(b.status, tone: b.status == 'Imported' ? PillTone.ok : PillTone.neutral),
                 // FR-1.6 — the wrong file uploaded is corrected by discarding

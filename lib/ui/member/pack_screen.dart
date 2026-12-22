@@ -45,7 +45,7 @@ class _Locked extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const PageHeader(
-          crumb: 'My table ·',
+          crumb: 'My table',
           accent: 'Pack',
           title: 'Shift finalised',
           blurb: 'The Supervisor has submitted the final status — data entry is locked for this '
@@ -76,7 +76,7 @@ class _Select extends ConsumerWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const PageHeader(
-        crumb: 'My table ·',
+        crumb: 'My table',
         accent: 'Pack',
         title: 'Select your part & start',
         blurb: 'Your part numbers are selected, never typed — that is what removes the '
@@ -91,7 +91,7 @@ class _Select extends ConsumerWidget {
               SpdTable(
                 columns: const [SpdCol('')],
                 rows: const [],
-                emptyMessage: 'All your lines are fully packed. Great shift!',
+                emptyMessage: 'All your lines are fully packed. Great work!',
               )
             else
               for (final l in open)
@@ -314,7 +314,7 @@ class _RunningState extends ConsumerState<_Running> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       PageHeader(
-        crumb: 'My table ·',
+        crumb: 'My table',
         accent: 'Pack',
         title: 'Packing in progress',
         blurbWidget: BlurbText([

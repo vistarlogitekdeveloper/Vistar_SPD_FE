@@ -17,7 +17,12 @@ class HourlyScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(hourlyProvider);
-    final shiftId = ref.watch(selectedShiftProvider);
+    final day = ref.watch(hourlyDayProvider);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final shown = day == null ? today : DateTime.parse(day);
+    String iso(DateTime d) => d.toIso8601String().substring(0, 10);
+    void go(DateTime d) => ref.read(hourlyDayProvider.notifier).set(d == today ? null : iso(d));
 
     return async.when(
       skipLoadingOnReload: true,
@@ -25,20 +30,37 @@ class HourlyScreen extends ConsumerWidget {
       error: (e, _) => ErrorPanel(message: '$e', onRetry: () => invalidateAll(ref)),
       data: (page) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         PageHeader(
-          crumb: 'Floor ·',
-          accent: 'Hourly Reports',
-          title: 'Automated hourly packing reports',
+          crumb: 'Floor',
+          accent: 'Hourly',
+          title: 'Hourly reports',
           blurbWidget: BlurbText([
-            ('Generated every ${page.interval} minutes during the shift and emailed to ', false),
+            ('Generated every ${page.interval} minutes while the floor is packing and emailed to ', false),
             (page.emails.join(', '), true),
             (' — no manual preparation. Also retained here for on-demand viewing (FR-8.3).', false),
           ]),
           actions: [
+            IconTile(icon: Icons.chevron_left_rounded, size: 28, tooltip: 'Previous day',
+                onTap: () => go(shown.subtract(const Duration(days: 1)))),
+            GhostButton(
+              label: day == null ? 'Today · ${fmtD(iso(shown))}' : fmtD(iso(shown)),
+              icon: Icons.event_rounded,
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: shown,
+                  firstDate: DateTime(2024),
+                  lastDate: today,
+                );
+                if (picked != null) go(picked);
+              },
+            ),
+            IconTile(icon: Icons.chevron_right_rounded, size: 28, tooltip: 'Next day',
+                onTap: shown.isBefore(today) ? () => go(shown.add(const Duration(days: 1))) : null),
             GradButton(
               label: 'Generate & email now',
               icon: Icons.mail_outline_rounded,
               small: true,
-              onPressed: shiftId == null ? null : () => _generate(context, ref, shiftId),
+              onPressed: () => _generate(context, ref),
             ),
           ],
         ),
@@ -76,7 +98,7 @@ class HourlyScreen extends ConsumerWidget {
                 ),
               ]),
           ],
-          emptyMessage: 'No hourly report yet for this shift.',
+          emptyMessage: 'No hourly report for this day.',
         ),
 
         const SizedBox(height: 18),
@@ -98,9 +120,10 @@ class HourlyScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _generate(BuildContext context, WidgetRef ref, String shiftId) async {
+  Future<void> _generate(BuildContext context, WidgetRef ref) async {
     try {
-      final report = await ref.read(repositoryProvider).generateHourly(shiftId);
+      final report = await ref.read(repositoryProvider).generateHourly();
+      ref.read(hourlyDayProvider.notifier).set(null);
       invalidateAll(ref);
       if (!context.mounted) return;
       Toast.ok(context, 'Hourly report generated',

@@ -40,14 +40,14 @@ class _Body extends ConsumerWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       PageHeader(
-        crumb: 'My table ·',
+        crumb: 'My table',
         accent: queue.tableNo,
         title: 'Hello, $firstName',
         blurbWidget: BlurbText([
           ('Table ', false),
           (queue.tableNo, true),
-          (' · ${queue.shift.label}${queue.locked ? ' — entry locked' : ''} · only the lines '
-              'allocated to your table appear here (BR-05).', false),
+          (' · only the lines allocated to your table with quantity left appear here (BR-05). '
+              'Lines stay until they are fully packed, whatever day they came in.', false),
         ]),
         actions: [
           if (!queue.locked)
@@ -76,7 +76,7 @@ class _Body extends ConsumerWidget {
       ]),
 
       if (queue.locked) ...[
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         AlertBox(
           tone: AlertTone.warn,
           icon: Icons.lock_outline_rounded,
@@ -85,7 +85,7 @@ class _Body extends ConsumerWidget {
               'correction is needed.',
         ),
       ] else if (queue.running != null) ...[
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
         AlertBox(
           tone: AlertTone.info,
           icon: Icons.schedule_rounded,
@@ -95,7 +95,7 @@ class _Body extends ConsumerWidget {
         ),
       ],
 
-      const SizedBox(height: 18),
+      const SizedBox(height: 8),
       const SectionTitle('My allocated lines'),
       if (queue.lines.isEmpty)
         SpdTable(

@@ -3,11 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../app.dart';
-import '../core/api.dart';
 import '../core/format.dart';
 import '../core/theme.dart';
 import '../data/providers.dart';
-import '../models/models.dart';
 import 'widgets/common.dart';
 import 'widgets/operator_prompt.dart';
 
@@ -44,7 +42,7 @@ const navByRole = <String, List<NavGroup>>{
        own link to it, both keep working — it simply does not take a line in
        the sidebar beside the screens that are actually operated. */
     NavGroup('Floor', [
-      NavItem('/review', 'Review & Finalise', Icons.visibility_outlined),
+      NavItem('/review', 'Review & Exceptions', Icons.visibility_outlined),
     ]),
     NavGroup('Reports', [
       NavItem('/mis', 'MIS Report', Icons.show_chart_rounded),
@@ -176,7 +174,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       drawer: narrow ? Drawer(width: 262, backgroundColor: Colors.transparent, child: _Sidebar(role: role)) : null,
       body: SafeArea(
         child: Row(children: [
-          if (!narrow) SizedBox(width: 248, child: _Sidebar(role: role)),
+          if (!narrow) SizedBox(width: 200, child: _Sidebar(role: role)),
           Expanded(
             child: Column(children: [
               _TopBar(
@@ -185,13 +183,9 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(narrow ? 15 : 26, narrow ? 18 : 26, narrow ? 15 : 26, 40),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1420),
-                      child: widget.child,
-                    ),
-                  ),
+                  padding: EdgeInsets.fromLTRB(narrow ? 8 : 12, narrow ? 8 : 10, narrow ? 8 : 12, 16),
+                  // No max width: a wide monitor shows more columns, not more margin.
+                  child: widget.child,
                 ),
               ),
             ]),
@@ -223,15 +217,15 @@ class _Sidebar extends ConsumerWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // .brandrow
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Brand.line))),
           child: Row(children: [
-            const SMark(width: 34, height: 36),
-            const SizedBox(width: 11),
+            const SMark(width: 24, height: 26),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Vistar SPD', style: display(size: 17, height: 1.1)),
-                Text('PRE-PACKING AUTOMATION', style: eyebrow(size: 10, tracking: 1.2)),
+                Text('Vistar SPD', style: display(size: 14, height: 1.1)),
+                Text('PRE-PACKING', style: eyebrow(size: 8.5, tracking: 1.0)),
               ]),
             ),
           ]),
@@ -239,12 +233,12 @@ class _Sidebar extends ConsumerWidget {
         // #nav
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
             children: [
               for (final g in groups) ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
-                  child: Text(g.title.toUpperCase(), style: eyebrow(size: 10, tracking: 1.1)),
+                  padding: const EdgeInsets.fromLTRB(8, 9, 8, 3),
+                  child: Text(g.title.toUpperCase(), style: eyebrow(size: 9, tracking: 1.0)),
                 ),
                 for (final item in g.items)
                   _NavRow(
@@ -262,10 +256,10 @@ class _Sidebar extends ConsumerWidget {
         ),
         // .sidefoot
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(border: Border(top: BorderSide(color: Brand.line))),
           child: Row(children: [
-            Avatar(user?.name ?? '—'),
+            Avatar(user?.name ?? '—', size: 26),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -349,14 +343,14 @@ class _NavRowState extends State<_NavRow> {
         onTap: widget.onTap,
         behavior: HitTestBehavior.opaque,
         child: Container(
-          margin: const EdgeInsets.only(bottom: 2),
+          margin: const EdgeInsets.only(bottom: 1),
           child: Stack(clipBehavior: Clip.none, children: [
             // .nav.on::before — the ribbon tab that bleeds off the left edge
             if (on)
               Positioned(
-                left: -12,
-                top: 7,
-                bottom: 7,
+                left: -8,
+                top: 5,
+                bottom: 5,
                 width: 3,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -366,24 +360,24 @@ class _NavRowState extends State<_NavRow> {
                 ),
               ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
               decoration: BoxDecoration(
                 gradient: on ? Brand.navOnFill : null,
                 color: !on && _hover ? Brand.surface2 : null,
                 border: Border.all(color: on ? Brand.pink.withValues(alpha: 0.16) : Colors.transparent),
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(7),
               ),
               child: Row(children: [
                 Opacity(
                   opacity: 0.85,
-                  child: Icon(widget.item.icon, size: 16, color: on ? Brand.txt : Brand.txt2),
+                  child: Icon(widget.item.icon, size: 14, color: on ? Brand.txt : Brand.txt2),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     widget.item.title,
                     style: body(
-                      size: 13.2,
+                      size: 12.2,
                       weight: on ? FontWeight.w700 : FontWeight.w600,
                       color: on ? Brand.txt : (_hover ? Brand.txt : Brand.txt2),
                     ),
@@ -420,7 +414,7 @@ class _NavRowState extends State<_NavRow> {
   }
 }
 
-/// `#top` — search, shift picker, the live pill, theme, "View as", bell, avatar.
+/// `#top` — search, the live pill, theme, "View as", bell, avatar.
 class _TopBar extends ConsumerStatefulWidget {
   const _TopBar({required this.search, this.onMenu});
 
@@ -451,14 +445,12 @@ class _TopBarState extends ConsumerState<_TopBar> {
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width <= 980;
-    final shifts = ref.watch(shiftsProvider).value ?? const <Shift>[];
-    final selected = ref.watch(selectedShiftProvider);
     final live = ref.watch(liveProvider);
     final user = ref.watch(sessionProvider).user;
 
     return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: Brand.topFill,
         border: Border(bottom: BorderSide(color: Brand.line)),
@@ -466,20 +458,21 @@ class _TopBarState extends ConsumerState<_TopBar> {
       child: Row(children: [
         if (widget.onMenu != null) ...[
           IconTile(icon: Icons.menu_rounded, onTap: widget.onMenu),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
         ],
         if (!narrow) ...[
           SizedBox(
-            width: 330,
+            width: 300,
+            height: 30,
             child: TextField(
               controller: widget.search,
-              style: body(size: 13),
+              style: body(size: 12.5),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Search invoice, part…',
-                prefixIcon: Icon(Icons.search_rounded, size: 17, color: Brand.txt3),
-                prefixIconConstraints: const BoxConstraints(minWidth: 36),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                hintText: 'Search any invoice or part, any date…',
+                prefixIcon: Icon(Icons.search_rounded, size: 15, color: Brand.txt3),
+                prefixIconConstraints: const BoxConstraints(minWidth: 30),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(11),
                   borderSide: BorderSide(color: Brand.fieldLine),
@@ -496,71 +489,6 @@ class _TopBarState extends ConsumerState<_TopBar> {
         ] else
           const Spacer(),
 
-        // .exercise-pick — the shift picker
-        // The shift scopes every screen, so it stays reachable on a table
-        // tablet even when the search box and the "View as" preview fold away.
-        if (shifts.isNotEmpty)
-          _TopPicker(
-            label: 'Shift',
-            flexible: true,
-            child: DropdownButton<String>(
-              value: selected,
-              underline: const SizedBox.shrink(),
-              isDense: true,
-              isExpanded: true,
-              dropdownColor: Brand.surface2,
-              borderRadius: BorderRadius.circular(13),
-              icon: Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Brand.txt3),
-              style: body(size: 12.5, weight: FontWeight.w700),
-              // The closed control gets a single ellipsized line; the open menu
-              // keeps the full label. Without this the selected shift wraps to
-              // two lines inside the 64px top bar and the second one is cut off.
-              selectedItemBuilder: (context) => [
-                for (final s in shifts)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      s.pickerLabel,
-                      style: body(size: 12.5, weight: FontWeight.w700),
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              items: [
-                for (final s in shifts)
-                  DropdownMenuItem(
-                    value: s.id,
-                    child: Text(
-                      s.pickerLabel,
-                      style: body(size: 12.5, weight: FontWeight.w700),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (v) {
-                ref.read(shiftIdProvider.notifier).set(v);
-                invalidateAll(ref);
-              },
-            ),
-          ),
-
-        // Every screen is scoped to a shift, and until now the only shifts that
-        // could exist were the ones the seed wrote — so on a new day the
-        // console had nothing to select. The server has always had the route.
-        if (user?.role == 'Supervisor' || user?.role == 'Administrator') ...[
-          const SizedBox(width: 6),
-          IconTile(
-            icon: Icons.add_rounded,
-            size: 32,
-            tooltip: 'Start a new shift',
-            onTap: () => _showNewShift(context, ref),
-          ),
-        ],
-        const SizedBox(width: 10),
-
         /* Refresh, everywhere.
 
            The ticker below keeps the console current on its own clock, but
@@ -573,7 +501,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
           spinning: _refreshing,
           onTap: _refreshing ? null : _refreshNow,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 6),
 
         // .netpill — FR-11.4 auto-refresh, on a toggle
         _LivePill(
@@ -587,14 +515,14 @@ class _TopBarState extends ConsumerState<_TopBar> {
             }
           },
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 6),
 
         IconTile(
           icon: Brand.isLight ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
           tooltip: 'Switch light / dark theme',
           onTap: () => ref.read(themeLightProvider.notifier).toggle(),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 6),
 
         // "View as" — an Administrator previews another role's screens.
         if (!narrow && user?.role == 'Administrator') ...[
@@ -621,7 +549,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
               },
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 6),
         ],
 
         // The dot used to be hardcoded true, so the bell always claimed there
@@ -634,28 +562,27 @@ class _TopBarState extends ConsumerState<_TopBar> {
           tooltip: 'Notifications',
           onTap: () => _showNotifications(context, ref),
         ),
-        const SizedBox(width: 12),
-        Avatar(user?.name ?? '—'),
+        const SizedBox(width: 6),
+        Avatar(user?.name ?? '—', size: 28),
       ]),
     );
   }
 
   Future<void> _showSearch(BuildContext context, WidgetRef ref, String q) async {
     if (q.trim().isEmpty) return;
-    final shiftId = ref.read(selectedShiftProvider);
-    if (shiftId == null) return;
-    final results = await ref.read(repositoryProvider).search(shiftId: shiftId, q: q);
+    final results = await ref.read(repositoryProvider).search(q: q);
     if (!context.mounted) return;
     await showSpdModal<void>(
       context,
       title: 'Search · “$q”',
-      subtitle: '${results.length} match${results.length == 1 ? '' : 'es'} in this shift',
+      subtitle: '${results.length} match${results.length == 1 ? '' : 'es'} across all GRNs',
       wide: true,
       content: (context, setModalState) => SpdTable(
         columns: const [
+          SpdCol('GRN Date', width: 84),
           SpdCol('Invoice'),
           SpdCol('Part'),
-          SpdCol('Description', width: 220),
+          SpdCol('Description', width: 200),
           SpdCol('GRN Qty', right: true),
           SpdCol('Pending', right: true),
           SpdCol('Status'),
@@ -663,6 +590,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
         rows: [
           for (final l in results)
             SpdRow([
+              monoCell(fmtD(l.grnDate)),
               monoCell(l.invoiceNo),
               strongCell(l.partNo),
               cell(l.partDesc),
@@ -677,98 +605,13 @@ class _TopBarState extends ConsumerState<_TopBar> {
     );
   }
 
-  /// Starts a new shift and selects it.
-  ///
-  /// The id is what the GRN batch numbering and the MIS snapshot names are
-  /// built from, so it is derived from the date rather than typed: `A-2026-09-30`
-  /// for the A shift of the 30th, matching what the seed writes.
-  Future<void> _showNewShift(BuildContext context, WidgetRef ref) async {
-    final now = DateTime.now();
-    var date = DateTime(now.year, now.month, now.day);
-    var name = 'Shift A';
-    String idFor() => '${name.replaceAll(RegExp(r'[^A-Za-z0-9]'), '')}-'
-        '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-    String labelFor() => '$name · ${fmtD(date.toIso8601String().substring(0, 10))}';
-
-    final existing = ref.read(shiftsProvider).value ?? const <Shift>[];
-
-    await showSpdModal<void>(
-      context,
-      title: 'Start a new shift',
-      subtitle: 'Every screen is scoped to the selected shift',
-      content: (context, setModalState) => Column(children: [
-        Field(
-          label: 'Shift name',
-          child: SpdDropdown<String>(
-            value: name,
-            items: const [
-              DropdownMenuItem(value: 'Shift A', child: Text('Shift A')),
-              DropdownMenuItem(value: 'Shift B', child: Text('Shift B')),
-              DropdownMenuItem(value: 'Shift C', child: Text('Shift C')),
-            ],
-            onChanged: (v) => setModalState(() => name = v ?? name),
-          ),
-        ),
-        Field(
-          label: 'Shift date',
-          child: GhostButton(
-            label: fmtD(date.toIso8601String().substring(0, 10)),
-            icon: Icons.event_rounded,
-            small: false,
-            onPressed: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: date,
-                firstDate: DateTime(now.year - 1),
-                lastDate: DateTime(now.year + 1),
-              );
-              if (picked != null) setModalState(() => date = picked);
-            },
-          ),
-        ),
-        AlertBox(
-          tone: existing.any((s) => s.id == idFor()) ? AlertTone.bad : AlertTone.info,
-          title: existing.any((s) => s.id == idFor())
-              ? '${idFor()} already exists'
-              : 'Will be created as ${idFor()}',
-          message: labelFor(),
-        ),
-      ]),
-      actions: (context, _) => [
-        GhostButton(label: 'Cancel', onPressed: () => Navigator.pop(context)),
-        GradButton(
-          label: 'Create shift',
-          icon: Icons.check_rounded,
-          onPressed: () async {
-            try {
-              final shift = await ref.read(repositoryProvider).createShift(
-                    id: idFor(),
-                    label: labelFor(),
-                    shiftDate: date.toIso8601String().substring(0, 10),
-                  );
-              ref.read(shiftIdProvider.notifier).set(shift.id);
-              invalidateAll(ref);
-              if (context.mounted) Navigator.pop(context);
-              if (context.mounted) {
-                Toast.ok(context, 'Shift created', '${shift.label} is now the selected shift.');
-              }
-            } on ApiException catch (e) {
-              if (context.mounted) Toast.bad(context, 'Could not create the shift', e.message);
-            }
-          },
-        ),
-      ],
-    );
-  }
-
   Future<void> _showNotifications(BuildContext context, WidgetRef ref) async {
     final notes = await ref.read(notificationsProvider.future);
-    final shift = ref.read(currentShiftProvider);
     if (!context.mounted) return;
     await showSpdModal<void>(
       context,
       title: 'Notifications',
-      subtitle: shift?.label,
+      subtitle: 'Open work',
       content: (context, setModalState) => Column(children: [
         for (final n in notes)
           ListRow(children: [
@@ -791,13 +634,12 @@ class _TopBarState extends ConsumerState<_TopBar> {
 
 /// `.exercise-pick` — the bordered label+control group in the top bar.
 class _TopPicker extends StatelessWidget {
-  const _TopPicker({required this.label, required this.child, this.flexible = false});
+  const _TopPicker({required this.label, required this.child});
 
   final String label;
   final Widget child;
 
-  /// Lets the control give up width on a narrow top bar rather than overflow.
-  final bool flexible;
+  bool get flexible => false;
 
   @override
   Widget build(BuildContext context) {
@@ -836,7 +678,7 @@ class _LivePill extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
           decoration: BoxDecoration(
             color: live ? Brand.surface : Brand.amber.withValues(alpha: 0.08),
             border: Border.all(color: live ? Brand.fieldLine : Brand.amber.withValues(alpha: 0.3)),

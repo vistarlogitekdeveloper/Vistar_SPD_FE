@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/api.dart';
+import '../core/scope.dart';
 import '../models/models.dart';
 
 /// One place that knows the API's shape. Screens call these methods and get
@@ -11,7 +12,7 @@ class SpdRepository {
 
   final ApiClient api;
 
-  Map<String, dynamic> _m(dynamic v) => Map<String, dynamic>.from(v as Map);
+  Map<String, dynamic> _m(dynamic v) => v == null ? <String, dynamic>{} : Map<String, dynamic>.from(v as Map);
   List<T> _list<T>(dynamic v, T Function(Map<String, dynamic>) make) =>
       (v as List? ?? const []).map((e) => make(_m(e))).toList();
 
@@ -67,30 +68,11 @@ class SpdRepository {
     }
   }
 
-  /* ----------------------------------------------------------- shifts --- */
-
-  Future<List<Shift>> shifts() async => _list((await api.get('/shifts'))['shifts'], Shift.new);
-
-  /// Starts a new shift. Every data provider is scoped to one, so without this
-  /// the console can only ever work on shifts that already exist — which, after
-  /// the seeded pair, means it cannot be used on a new day at all.
-  Future<Shift> createShift({
-    required String id,
-    required String label,
-    required String shiftDate,
-  }) async {
-    final res = await api.post('/shifts', body: {
-      'id': id,
-      'label': label,
-      'shiftDate': shiftDate,
-    });
-    return Shift(_m(res['shift']));
-  }
-
   /* -------------------------------------------------------------- GRN --- */
 
-  Future<List<GrnBatch>> grnBatches({String? shiftId}) async =>
-      _list((await api.get('/grn/batches', query: {'shiftId': shiftId}))['batches'], GrnBatch.new);
+  /// Import history by upload day; the latest 200 with no dates.
+  Future<List<GrnBatch>> grnBatches({String? from, String? to}) async =>
+      _list((await api.get('/grn/batches', query: {'from': from, 'to': to}))['batches'], GrnBatch.new);
 
   /// FR-1.6 — discards a mis-imported batch. The server refuses once anything
   /// has been packed against it, so this is only ever the correction of an
@@ -101,14 +83,12 @@ class SpdRepository {
   /// FR-1.3; a BR-08 duplicate surfaces as an [ApiException] with
   /// `isDuplicateBatch` set, which the screen turns into the confirm dialog.
   Future<GrnImportResult> uploadGrn({
-    required String shiftId,
     required String filename,
     required Uint8List bytes,
     bool confirm = false,
     String reason = '',
   }) async {
     final form = FormData.fromMap({
-      'shiftId': shiftId,
       'confirm': confirm.toString(),
       'reason': reason,
       'file': MultipartFile.fromBytes(bytes, filename: filename),
@@ -149,7 +129,7 @@ class SpdRepository {
   /* ------------------------------------------------------------ lines --- */
 
   Future<LinesPage> lines({
-    required String shiftId,
+    required DateScope scope,
     String invoice = '',
     String vendor = '',
     String status = '',
@@ -158,7 +138,7 @@ class SpdRepository {
     String member = '',
   }) async {
     final res = await api.get('/lines', query: {
-      'shiftId': shiftId,
+      ...scope.query,
       'invoice': invoice,
       'vendor': vendor,
       'status': status,
@@ -206,8 +186,8 @@ class SpdRepository {
     );
   }
 
-  Future<List<LabelPrint>> labelLog(String shiftId) async =>
-      _list((await api.get('/labels/log', query: {'shiftId': shiftId}))['prints'], LabelPrint.new);
+  Future<List<LabelPrint>> labelLog(DateScope scope) async =>
+      _list((await api.get('/labels/log', query: scope.query))['prints'], LabelPrint.new);
 
   /// [extra] is spare stickers added to this press, not a second press:
   /// one row goes into the print log either way, and the audit line says
@@ -235,14 +215,14 @@ class SpdRepository {
   /// appended. The server clamps it and still refuses the sheet if run
   /// plus spares exceeds its ceiling.
   Future<Uint8List> labelSheetPdf({
-    String? shiftId,
+    DateScope? scope,
     String? lineId,
     String invoice = '',
     String table = '',
     int extra = 0,
   }) =>
       api.download('/labels/sheet.pdf', query: {
-        'shiftId': shiftId,
+        ...?scope?.query,
         'lineId': lineId,
         if (invoice.isNotEmpty) 'invoice': invoice,
         if (table.isNotEmpty) 'table': table,
@@ -251,11 +231,11 @@ class SpdRepository {
 
   /* ------------------------------------------------------ allocations --- */
 
-  Future<List<TableStat>> tables(String shiftId) async =>
-      _list((await api.get('/tables', query: {'shiftId': shiftId}))['tables'], TableStat.new);
+  Future<List<TableStat>> tables(DateScope scope) async =>
+      _list((await api.get('/tables', query: scope.query))['tables'], TableStat.new);
 
-  Future<List<Allocation>> allocations(String shiftId) async =>
-      _list((await api.get('/allocations', query: {'shiftId': shiftId}))['allocations'], Allocation.new);
+  Future<List<Allocation>> allocations(DateScope scope) async =>
+      _list((await api.get('/allocations', query: scope.query))['allocations'], Allocation.new);
 
   /// FR-4.1 — puts a line on one table or on several, in one call.
   ///
@@ -307,8 +287,10 @@ class SpdRepository {
 
   /* ---------------------------------------------------------- packing --- */
 
-  Future<MemberQueue> myQueue({required String shiftId, String? table, String? member}) async {
-    final res = await api.get('/my/queue', query: {'shiftId': shiftId, 'table': table, 'member': member});
+  /// Everything on the table with work left, from any day, plus what was
+  /// finished on it today.
+  Future<MemberQueue> myQueue({String? table, String? member}) async {
+    final res = await api.get('/my/queue', query: {'table': table, 'member': member});
     return MemberQueue(
       tableNo: '${res['tableNo']}',
       shift: Shift(_m(res['shift'])),
@@ -355,13 +337,14 @@ class SpdRepository {
     return res['hint'] == null ? null : SubmitHint(_m(res['hint']));
   }
 
-  Future<List<PackingTxn>> myHistory({String? shiftId, String? member}) async =>
-      _list((await api.get('/my/history', query: {'shiftId': shiftId, 'member': member}))['txns'], PackingTxn.new);
+  /// Submissions by day ('YYYY-MM-DD'); today's when no dates are given.
+  Future<List<PackingTxn>> myHistory({String? from, String? to, String? member}) async =>
+      _list((await api.get('/my/history', query: {'from': from, 'to': to, 'member': member}))['txns'], PackingTxn.new);
 
   /* ----------------------------------------------------------- review --- */
 
-  Future<ReviewPage> review(String shiftId) async {
-    final res = await api.get('/review', query: {'shiftId': shiftId});
+  Future<ReviewPage> review(DateScope scope, {bool openExceptions = false}) async {
+    final res = await api.get('/review', query: {...scope.query, if (openExceptions) 'openExceptions': '1'});
     return ReviewPage(
       shift: Shift(_m(res['shift'])),
       stats: ShiftStats(_m(res['stats'])),
@@ -375,16 +358,6 @@ class SpdRepository {
   Future<void> annotateException({required String id, required String remarks, bool resolve = false}) =>
       api.patch('/exceptions/$id', body: {'remarks': remarks, 'resolve': resolve});
 
-  Future<String> finaliseShift(String shiftId) async {
-    final res = await api.post('/shifts/$shiftId/finalise');
-    return '${res['misId']}';
-  }
-
-  Future<Shift> reopenShift({required String shiftId, required String reason}) async {
-    final res = await api.post('/shifts/$shiftId/reopen', body: {'reason': reason});
-    return Shift(_m(res['shift']));
-  }
-
   /* --------------------------------------------------------- seating --- */
 
   /// Who is on which table for a shift, plus the roster to choose from.
@@ -397,8 +370,9 @@ class SpdRepository {
     bool seated,
     List<Map<String, dynamic>> members,
     List<Map<String, dynamic>> tables,
-  })> shiftAssignments(String shiftId) async {
-    final res = await api.get('/shifts/$shiftId/assignments');
+  })> seating() async {
+    // 'current': the standing seating; the floor no longer works in shifts.
+    final res = await api.get('/shifts/current/assignments');
     return (
       shift: _m(res['shift']),
       seated: res['seated'] == true,
@@ -412,11 +386,10 @@ class SpdRepository {
   /// The whole set at once, because rotation is a rearrangement: two members
   /// swapping tables is one intent, and sending it as two edits would put both
   /// of them on one table halfway through, which the server refuses.
-  Future<void> saveShiftAssignments(
-    String shiftId,
+  Future<void> saveSeating(
     List<({String tableNo, String? memberId})> assignments,
   ) async {
-    await api.put('/shifts/$shiftId/assignments', body: {
+    await api.put('/shifts/current/assignments', body: {
       'assignments': [
         for (final a in assignments)
           {'tableNo': a.tableNo, 'memberId': a.memberId},
@@ -468,8 +441,8 @@ class SpdRepository {
   /// *account* is seated where. Two or three people share a bench on a heavy
   /// shift and most of them have no login at all, so these are typed in at the
   /// table rather than picked from the user list.
-  Future<Map<String, List<String>>> shiftOperators(String shiftId) async {
-    final res = await api.get('/shifts/$shiftId/operators');
+  Future<Map<String, List<String>>> operators() async {
+    final res = await api.get('/shifts/current/operators');
     final raw = _m(res['operators']);
     return {
       for (final e in raw.entries)
@@ -534,12 +507,11 @@ class SpdRepository {
   /// which is not always what was sent: blanks are dropped and a name entered
   /// twice in two different cases is folded into one.
   Future<List<String>> saveTableOperators(
-    String shiftId,
     String tableNo,
     List<String> names,
   ) async {
     final res = await api.put(
-      '/shifts/$shiftId/tables/$tableNo/operators',
+      '/shifts/current/tables/$tableNo/operators',
       body: {'names': names},
     );
     return [for (final n in (res['names'] as List? ?? const [])) '$n'];
@@ -547,8 +519,8 @@ class SpdRepository {
 
   /* -------------------------------------------------------- dashboard --- */
 
-  Future<DashboardPage> dashboard(String shiftId) async {
-    final res = await api.get('/dashboard', query: {'shiftId': shiftId});
+  Future<DashboardPage> dashboard(DateScope scope) async {
+    final res = await api.get('/dashboard', query: scope.query);
     return DashboardPage(
       shift: Shift(_m(res['shift'])),
       stats: ShiftStats(_m(res['stats'])),
@@ -563,14 +535,15 @@ class SpdRepository {
     );
   }
 
-  Future<List<Map<String, dynamic>>> notifications(String shiftId) async =>
-      ((await api.get('/notifications', query: {'shiftId': shiftId}))['notifications'] as List).map(_m).toList();
+  Future<List<Map<String, dynamic>>> notifications() async =>
+      ((await api.get('/notifications'))['notifications'] as List).map(_m).toList();
 
-  Future<List<GrnLine>> search({required String shiftId, required String q}) async =>
-      _list((await api.get('/search', query: {'shiftId': shiftId, 'q': q}))['results'], GrnLine.new);
+  /// Every line, any day: finding a part number is the point.
+  Future<List<GrnLine>> search({required String q}) async =>
+      _list((await api.get('/search', query: {'q': q}))['results'], GrnLine.new);
 
-  Future<Facets> facets(String shiftId) async {
-    final res = await api.get('/facets', query: {'shiftId': shiftId});
+  Future<Facets> facets(DateScope scope) async {
+    final res = await api.get('/facets', query: scope.query);
     return Facets(
       invoices: (res['invoices'] as List).map((e) => '$e').toList(),
       vendors: (res['vendors'] as List).map((e) => '$e').toList(),
@@ -581,8 +554,8 @@ class SpdRepository {
 
   /* --------------------------------------------------------- reports ---- */
 
-  Future<HourlyPage> hourly(String shiftId) async {
-    final res = await api.get('/hourly', query: {'shiftId': shiftId});
+  Future<HourlyPage> hourly({String? from, String? to}) async {
+    final res = await api.get('/hourly', query: {'from': from, 'to': to});
     return HourlyPage(
       reports: _list(res['reports'], HourlyReport.new),
       interval: (res['interval'] as num?)?.toInt() ?? 60,
@@ -590,8 +563,8 @@ class SpdRepository {
     );
   }
 
-  Future<HourlyReport> generateHourly(String shiftId) async {
-    final res = await api.post('/hourly/generate', body: {'shiftId': shiftId});
+  Future<HourlyReport> generateHourly() async {
+    final res = await api.post('/hourly/generate');
     return HourlyReport(_m(res['report']));
   }
 
@@ -599,14 +572,19 @@ class SpdRepository {
       HourlyReport(_m((await api.get('/hourly/$id'))['report']));
 
   Future<MisPage> mis({
-    required String shiftId,
+    required DateScope scope,
     String dim = 'line',
     String invoice = '',
+    String vendor = '',
+    String part = '',
+    String q = '',
+    String status = '',
     String table = '',
     String member = '',
   }) async {
     final res = await api.get('/mis', query: {
-      'shiftId': shiftId, 'dim': dim, 'invoice': invoice, 'table': table, 'member': member,
+      ...scope.query, 'dim': dim, 'invoice': invoice, 'vendor': vendor, 'part': part, 'q': q,
+      'status': status, 'table': table, 'member': member,
     });
     return MisPage(
       shift: Shift(_m(res['shift'])),
@@ -615,6 +593,8 @@ class SpdRepository {
       rows: _list(res['rows'], MisRow.new),
       snapshots: _list(res['snapshots'], MisSnapshot.new),
       provisional: res['provisional'] == true,
+      scopeLabel: '${res['scope'] ?? ''}',
+      basis: '${res['basis'] ?? 'grn'}',
     );
   }
 
@@ -842,6 +822,8 @@ class MisPage {
     required this.rows,
     required this.snapshots,
     required this.provisional,
+    this.scopeLabel = '',
+    this.basis = 'grn',
   });
   final Shift shift;
   final ShiftStats stats;
@@ -849,6 +831,12 @@ class MisPage {
   final List<MisRow> rows;
   final List<MisSnapshot> snapshots;
   final bool provisional;
+
+  /// What the figures cover, in words ("packing date 22-Dec-2026").
+  final String scopeLabel;
+
+  /// grn, upload or packed — what the dates were matched against.
+  final String basis;
 }
 
 class AuditPage {

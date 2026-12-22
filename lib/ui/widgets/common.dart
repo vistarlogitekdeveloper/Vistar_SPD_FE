@@ -180,15 +180,20 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 13),
+        padding: const EdgeInsets.only(bottom: 6),
         child: Row(children: [
           const RibbonAccent(),
-          const SizedBox(width: 9),
-          Flexible(child: Text(title, style: body(size: 15, weight: FontWeight.w800))),
+          const SizedBox(width: 7),
+          Flexible(child: Text(title, style: body(size: 13, weight: FontWeight.w800))),
+          const SizedBox(width: 10),
           const Spacer(),
-          ?trailingWidget,
+          if (trailingWidget != null) Flexible(flex: 6, child: trailingWidget!),
           if (trailingWidget == null && trailing != null)
-            Text(trailing!, style: body(size: 12.5, weight: FontWeight.w600, color: Brand.txt3)),
+            Flexible(
+              child: Text(trailing!,
+                  style: body(size: 11.5, weight: FontWeight.w600, color: Brand.txt3),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right),
+            ),
         ]),
       );
 }
@@ -198,8 +203,8 @@ class SpdCard extends StatelessWidget {
   const SpdCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
-    this.cornerMark = true,
+    this.padding = const EdgeInsets.all(10),
+    this.cornerMark = false,
     this.onTap,
     this.borderColor,
     this.fill,
@@ -226,10 +231,10 @@ class SpdCard extends StatelessWidget {
           // .card .corner-s { right:-26px; bottom:-30px; width:120px }
           if (cornerMark)
             Positioned(
-              right: -26,
-              bottom: -30,
-              width: 120,
-              height: 120,
+              right: -14,
+              bottom: -16,
+              width: 64,
+              height: 64,
               child: IgnorePointer(
                 child: Opacity(
                   opacity: Brand.cornerMarkOpacity,
@@ -258,8 +263,8 @@ class Panel extends StatelessWidget {
     this.trailingText,
     this.trailing,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
-    this.cornerMark = true,
+    this.padding = const EdgeInsets.all(10),
+    this.cornerMark = false,
   });
 
   final String? title;
@@ -299,28 +304,34 @@ class KpiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final valStyle = display(size: 30, height: 1);
+    // Compact: one line of value over one line of caption, icon at the side.
+    // A dashboard is read across, not down, so eight of these sit in a row.
+    final valStyle = display(size: 18, height: 1.05);
     return SpdCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: Brand.pink.withValues(alpha: Brand.isLight ? 0.10 : 0.12),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(icon, size: 18, color: Brand.isLight ? const Color(0xFFC2186F) : Brand.pink),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Row(children: [
+        Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: Brand.pink.withValues(alpha: Brand.isLight ? 0.10 : 0.12),
+            borderRadius: BorderRadius.circular(7),
           ),
-          const Spacer(),
-          if (extra != null) Flexible(child: extra!),
-        ]),
-        const SizedBox(height: 14),
-        gradient
-            ? GradientText(value, style: valStyle)
-            : Text(value, style: valStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 6),
-        Text(caption, style: body(size: 12, weight: FontWeight.w600, color: Brand.txt3)),
+          child: Icon(icon, size: 14, color: Brand.isLight ? const Color(0xFFC2186F) : Brand.pink),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            gradient
+                ? GradientText(value, style: valStyle)
+                : Text(value, style: valStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 2),
+            Text(caption,
+                style: body(size: 10.5, weight: FontWeight.w600, color: Brand.txt3),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+        if (extra != null) ...[const SizedBox(width: 4), Flexible(child: extra!)],
       ]),
     );
   }
@@ -335,15 +346,15 @@ class DeltaChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(color: tone.fill, borderRadius: BorderRadius.circular(20)),
-        child: Text(text, style: body(size: 11.5, weight: FontWeight.w700, color: tone.ink)),
+        child: Text(text, style: body(size: 10.5, weight: FontWeight.w700, color: tone.ink)),
       );
 }
 
 /// `.pill` — dot plus label in a tinted capsule.
 class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.tone = PillTone.neutral, this.dot = true, this.size = 11.5, this.icon});
+  const Pill(this.text, {super.key, this.tone = PillTone.neutral, this.dot = true, this.size = 10.5, this.icon});
 
   final String text;
   final PillTone tone;
@@ -353,22 +364,26 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(color: tone.fill, borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: size + 1, color: tone.ink), const SizedBox(width: 6)]
+          if (icon != null) ...[Icon(icon, size: size + 1, color: tone.ink), const SizedBox(width: 4)]
           else if (dot) ...[
-            Container(width: 6, height: 6, decoration: BoxDecoration(color: tone.dot, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
+            Container(width: 5, height: 5, decoration: BoxDecoration(color: tone.dot, shape: BoxShape.circle)),
+            const SizedBox(width: 4),
           ],
-          Text(text, style: body(size: size, weight: FontWeight.w700, color: tone.ink)),
+          Flexible(
+            child: Text(text,
+                style: body(size: size, weight: FontWeight.w700, color: tone.ink),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
         ]),
       );
 }
 
 /// A [Pill] coloured by the prototype's status map.
 class StatusPill extends StatelessWidget {
-  const StatusPill(this.status, {super.key, this.size = 11.5});
+  const StatusPill(this.status, {super.key, this.size = 10.5});
 
   final String status;
   final double size;
@@ -421,44 +436,52 @@ class PageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final narrow = MediaQuery.sizeOf(context).width < 980;
-    final head = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Flexible(child: Text(crumb.toUpperCase(), style: eyebrow(size: 11.5, tracking: 0.7))),
-        const SizedBox(width: 5),
+    /* One compact row: title, the section it sits in, and the actions.
+       The explanatory blurb is behind the (i) rather than in the page — it
+       is read once, and on every visit after that it is only space the data
+       could have had. */
+    final narrow = MediaQuery.sizeOf(context).width < 760;
+    final info = blurbWidget ?? (blurb == null ? null : Text(blurb!, style: body(size: 12.5, color: Brand.txt2, height: 1.45)));
+    final head = Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      Flexible(
+        child: Text(title, style: display(size: narrow ? 16 : 18), maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+      const SizedBox(width: 8),
+      if (!narrow)
         Flexible(
-          child: GradientText(accent.toUpperCase(), style: eyebrow(size: 11.5, tracking: 0.7)),
+          child: Text('${crumb.replaceAll('·', '').trim()} · $accent'.toUpperCase(),
+              style: eyebrow(size: 9.5, tracking: 0.6), maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-      ]),
-      const SizedBox(height: 9),
-      Text(title, style: display(size: narrow ? 23 : 29)),
-      if (blurbWidget != null) ...[
-        const SizedBox(height: 7),
-        ConstrainedBox(constraints: const BoxConstraints(maxWidth: 660), child: blurbWidget!),
-      ] else if (blurb != null) ...[
-        const SizedBox(height: 7),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 660),
-          child: Text(blurb!, style: body(size: 13.5, color: Brand.txt3, height: 1.55)),
+      if (info != null) ...[
+        const SizedBox(width: 4),
+        Tooltip(
+          richMessage: WidgetSpan(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: info)),
+          decoration: BoxDecoration(
+            color: Brand.isLight ? Colors.white : const Color(0xFF1A1730),
+            border: Border.all(color: Brand.line),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          padding: const EdgeInsets.all(10),
+          child: Icon(Icons.info_outline_rounded, size: 14, color: Brand.txt3),
         ),
       ],
     ]);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
+      padding: const EdgeInsets.only(bottom: 8),
       child: narrow
           ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               head,
               if (actions.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Wrap(spacing: 9, runSpacing: 9, children: actions),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: actions),
               ],
             ])
-          : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
               Expanded(child: head),
               if (actions.isNotEmpty) ...[
-                const SizedBox(width: 18),
-                Wrap(spacing: 9, runSpacing: 9, alignment: WrapAlignment.end, children: actions),
+                const SizedBox(width: 10),
+                Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.end, children: actions),
               ],
             ]),
     );
@@ -479,10 +502,10 @@ class BlurbText extends StatelessWidget {
             TextSpan(
               text: t,
               style: body(
-                size: 13.5,
-                color: bold ? Brand.txt2 : Brand.txt3,
+                size: 12.5,
+                color: bold ? Brand.txt : Brand.txt2,
                 weight: bold ? FontWeight.w700 : FontWeight.w500,
-                height: 1.55,
+                height: 1.45,
               ),
             ),
         ]),
@@ -510,12 +533,12 @@ class GradButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onPressed != null;
     final pad = big
-        ? const EdgeInsets.symmetric(horizontal: 20, vertical: 20)
+        ? const EdgeInsets.symmetric(horizontal: 18, vertical: 16)
         : small
-            ? const EdgeInsets.symmetric(horizontal: 14, vertical: 9)
-            : const EdgeInsets.symmetric(horizontal: 18, vertical: 13);
-    final radius = big ? 16.0 : small ? 10.0 : Brand.rSm;
-    final fs = big ? 17.0 : small ? 13.0 : 14.0;
+            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+    final radius = big ? 12.0 : small ? 7.0 : Brand.rSm;
+    final fs = big ? 16.0 : small ? 12.0 : 13.0;
 
     final btn = Opacity(
       opacity: enabled ? 1 : 0.45,
@@ -524,7 +547,7 @@ class GradButton extends StatelessWidget {
           gradient: Brand.ribbon,
           borderRadius: BorderRadius.circular(radius),
           boxShadow: enabled
-              ? [BoxShadow(color: Brand.pink.withValues(alpha: 0.55), blurRadius: 34, spreadRadius: -14, offset: const Offset(0, 14))]
+              ? [BoxShadow(color: Brand.pink.withValues(alpha: 0.40), blurRadius: 16, spreadRadius: -8, offset: const Offset(0, 6))]
               : null,
         ),
         child: Material(
@@ -539,8 +562,8 @@ class GradButton extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: big ? 20 : 16, color: Colors.white),
-                    const SizedBox(width: 9),
+                    Icon(icon, size: big ? 18 : 14, color: Colors.white),
+                    const SizedBox(width: 6),
                   ],
                   Flexible(
                     child: Text(
@@ -577,13 +600,16 @@ class GhostButton extends StatelessWidget {
           backgroundColor: danger ? Brand.bad.withValues(alpha: 0.13) : Brand.surface2,
           side: BorderSide(color: danger ? Brand.bad.withValues(alpha: 0.28) : Brand.line),
           padding: small
-              ? const EdgeInsets.symmetric(horizontal: 14, vertical: 9)
-              : const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(small ? 10 : Brand.rSm)),
-          textStyle: body(size: small ? 13 : 14, weight: FontWeight.w700),
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          minimumSize: const Size(0, 28),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(small ? 7 : Brand.rSm)),
+          textStyle: body(size: small ? 12 : 13, weight: FontWeight.w700),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: 15), const SizedBox(width: 8)],
+          if (icon != null) ...[Icon(icon, size: 14), const SizedBox(width: 5)],
           Text(label),
         ]),
       );
@@ -597,7 +623,7 @@ class IconTile extends StatelessWidget {
     this.onTap,
     this.tooltip,
     this.dot = false,
-    this.size = 36,
+    this.size = 30,
     this.spinning = false,
   });
 
@@ -632,7 +658,7 @@ class IconTile extends StatelessWidget {
                 ),
                 child: spinning
                     ? const _SpinningIcon()
-                    : Icon(icon, size: 17, color: Brand.txt2),
+                    : Icon(icon, size: 15, color: Brand.txt2),
               ),
             ),
             if (dot)
@@ -659,7 +685,7 @@ class IconTile extends StatelessWidget {
 
 /// `.lbl` + field, the standard vertical form field.
 class Field extends StatelessWidget {
-  const Field({super.key, required this.label, required this.child, this.required = false, this.hint, this.bottom = 15});
+  const Field({super.key, required this.label, required this.child, this.required = false, this.hint, this.bottom = 8});
 
   final String label;
   final Widget child;
@@ -675,11 +701,11 @@ class Field extends StatelessWidget {
             TextSpan(text: label.toUpperCase(), style: fieldLabel()),
             if (required) TextSpan(text: ' *', style: fieldLabel(color: Brand.bad)),
           ])),
-          const SizedBox(height: 7),
+          const SizedBox(height: 3),
           child,
           if (hint != null) ...[
-            const SizedBox(height: 6),
-            Text(hint!, style: body(size: 12, color: Brand.txt3)),
+            const SizedBox(height: 3),
+            Text(hint!, style: body(size: 11, color: Brand.txt3)),
           ],
         ]),
       );
@@ -1097,24 +1123,27 @@ class FilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
         decoration: BoxDecoration(
           gradient: Brand.cardFill,
           border: Border.all(color: Brand.line),
           borderRadius: BorderRadius.circular(Brand.r),
         ),
         child: LayoutBuilder(builder: (context, c) {
-          final perRow = c.maxWidth < 620 ? 1 : c.maxWidth < 980 ? 2 : children.length;
-          final w = perRow == 1
-              ? c.maxWidth
-              : (c.maxWidth - 10 * (perRow - 1) - (onReset != null ? 96 : 0)) / perRow;
+          // As many across as fit at 150px each, so a wide screen takes the
+          // whole bar in one row instead of stacking it.
+          final reset = onReset != null ? 70.0 : 0.0;
+          final fit = math.max(1, ((c.maxWidth - reset + 8) / 158).floor());
+          final perRow = math.min(children.length, fit);
+          final rows = (children.length / perRow).ceil();
+          final w = (c.maxWidth - 8 * (perRow - 1) - (rows == 1 ? reset : 0)) / perRow;
           return Wrap(
-            spacing: 10,
-            runSpacing: 10,
+            spacing: 8,
+            runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.end,
             children: [
-              for (final f in children) SizedBox(width: math.max(150, w), child: f),
+              for (final f in children) SizedBox(width: math.max(140, w), child: f),
               if (onReset != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 2),
@@ -1137,20 +1166,20 @@ class AlertBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: tone.fill,
           border: Border.all(color: tone.border),
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon ?? _defaultIcon, size: 16, color: tone.icon),
-          const SizedBox(width: 11),
+          Icon(icon ?? _defaultIcon, size: 14, color: tone.icon),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: body(size: 13, weight: FontWeight.w700, color: tone.ink)),
-              const SizedBox(height: 3),
-              Text(message, style: body(size: 13, color: tone.ink, height: 1.55)),
+              Text(title, style: body(size: 12, weight: FontWeight.w700, color: tone.ink)),
+              const SizedBox(height: 1),
+              Text(message, style: body(size: 12, color: tone.ink, height: 1.4)),
             ]),
           ),
         ]),
@@ -1199,10 +1228,10 @@ class BarRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 13),
+        padding: const EdgeInsets.only(bottom: 6),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 7)],
+            if (leading != null) ...[leading!, const SizedBox(width: 6)],
             Flexible(child: label),
             const SizedBox(width: 12),
             // Flexible, not a trailing Text after a Spacer: on a tablet-width
@@ -1211,14 +1240,14 @@ class BarRow extends StatelessWidget {
             Flexible(
               child: Text(
                 value,
-                style: body(size: 12.5, weight: FontWeight.w600, color: Brand.txt3),
+                style: body(size: 11.5, weight: FontWeight.w600, color: Brand.txt3),
                 textAlign: TextAlign.right,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ]),
-          const SizedBox(height: 6),
+          const SizedBox(height: 3),
           ProgressBar(percent: percent, thin: true),
         ]),
       );
@@ -1368,7 +1397,7 @@ class _SpdTableState extends State<SpdTable> {
     super.dispose();
   }
 
-  double _widthOf(SpdCol c) => c.width ?? (c.wrap ? 280 : 132);
+  double _widthOf(SpdCol c) => c.width ?? (c.wrap ? 240 : 110);
 
   @override
   Widget build(BuildContext context) {
@@ -1379,14 +1408,11 @@ class _SpdTableState extends State<SpdTable> {
           border: Border.all(color: Brand.line),
           borderRadius: BorderRadius.circular(Brand.r),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 44),
-        child: Column(children: [
-          Opacity(
-            opacity: 0.28,
-            child: Image.asset('assets/brand/vistar_s.png', width: 56, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-          ),
-          const SizedBox(height: 14),
-          Text(widget.emptyMessage, style: body(size: 13.5, color: Brand.txt3), textAlign: TextAlign.center),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.inbox_outlined, size: 15, color: Brand.txt3),
+          const SizedBox(width: 8),
+          Flexible(child: Text(widget.emptyMessage, style: body(size: 12, color: Brand.txt3), textAlign: TextAlign.center)),
         ]),
       );
     }
@@ -1405,7 +1431,7 @@ class _SpdTableState extends State<SpdTable> {
         // not available to the columns. Sizing them against the full width
         // instead overflows each row by exactly this much — which release
         // builds clip in silence and only an assert ever reports.
-        const rowPadding = 32.0; // EdgeInsets.symmetric(horizontal: 16)
+        const rowPadding = 20.0; // EdgeInsets.symmetric(horizontal: 10)
         final content = (c.maxWidth - rowPadding).clamp(0.0, double.infinity);
 
         final fits = totalW <= content;
@@ -1426,9 +1452,15 @@ class _SpdTableState extends State<SpdTable> {
            case where the window is tiny and a scroller of three rows would be
            worse than none. */
         final auto = widget.maxHeight == null && widget.rows.length > _kInnerScrollAbove
-            ? math.max(420.0, MediaQuery.sizeOf(context).height * 0.58)
+            ? math.max(360.0, MediaQuery.sizeOf(context).height * 0.72)
             : null;
-        final maxHeight = widget.maxHeight ?? auto;
+        /* A height cap is a ceiling, not a size: a capped table with two rows
+           must still be two rows tall, not a box of empty space. So the cap
+           only applies once the rows would actually reach it (~29px a row). */
+        final cap = widget.maxHeight != null && widget.rows.length * 29.0 + 34 > widget.maxHeight!
+            ? widget.maxHeight
+            : null;
+        final maxHeight = cap ?? auto;
         final bounded = maxHeight != null;
 
         final table = SizedBox(
@@ -1443,16 +1475,16 @@ class _SpdTableState extends State<SpdTable> {
                 color: Brand.surface2,
                 border: Border(bottom: BorderSide(color: Brand.line)),
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: Row(children: [
                 for (final col in widget.columns)
                   SizedBox(
                     width: _widthOf(col) * scale - (col == widget.columns.last ? 0 : 0),
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 12),
+                      padding: const EdgeInsets.only(right: 8),
                       child: Text(
                         col.title.toUpperCase(),
-                        style: eyebrow(size: 11, tracking: 0.6),
+                        style: eyebrow(size: 9.5, tracking: 0.4),
                         textAlign: col.right ? TextAlign.right : TextAlign.left,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1495,7 +1527,7 @@ class _SpdTableState extends State<SpdTable> {
                           SizedBox(
                             width: _widthOf(widget.columns[ci]) * scale,
                             child: Padding(
-                              padding: const EdgeInsets.only(right: 12),
+                              padding: const EdgeInsets.only(right: 8),
                               child: Align(
                                 alignment: widget.columns[ci].right
                                     ? Alignment.centerRight
@@ -1567,7 +1599,7 @@ class _TableRowState extends State<_TableRow> {
               color: _on ? Brand.surface2 : Colors.transparent,
               border: widget.last ? null : Border(bottom: BorderSide(color: Brand.line)),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: widget.child,
           ),
         ),
@@ -1578,25 +1610,25 @@ class _TableRowState extends State<_TableRow> {
 
 /// `td` — the default muted cell.
 Widget cell(String text, {int maxLines = 1}) =>
-    Text(text, style: body(size: 13, color: Brand.txt2), maxLines: maxLines, overflow: TextOverflow.ellipsis);
+    Text(text, style: body(size: 12, color: Brand.txt2), maxLines: maxLines, overflow: TextOverflow.ellipsis);
 
 /// `td.mono` — tabular figures.
 Widget monoCell(String text, {Color? color, FontWeight weight = FontWeight.w600}) =>
-    Text(text, style: mono(size: 13, weight: weight, color: color ?? Brand.txt2), maxLines: 1, overflow: TextOverflow.ellipsis);
+    Text(text, style: mono(size: 12, weight: weight, color: color ?? Brand.txt2), maxLines: 1, overflow: TextOverflow.ellipsis);
 
 /// `td.strong.mono` — the identifying column of a row.
 Widget strongCell(String text) =>
-    Text(text, style: mono(size: 13, weight: FontWeight.w700, color: Brand.txt), maxLines: 1, overflow: TextOverflow.ellipsis);
+    Text(text, style: mono(size: 12, weight: FontWeight.w700, color: Brand.txt), maxLines: 1, overflow: TextOverflow.ellipsis);
 
 /// `td[style="white-space:normal"]` — a cell allowed to wrap.
 Widget wrapCell(String text, {Color? color}) =>
-    Text(text, style: body(size: 13, color: color ?? Brand.txt2, height: 1.45));
+    Text(text, style: body(size: 12, color: color ?? Brand.txt2, height: 1.35));
 
 /// `.datacell` — avatar plus name.
 Widget personCell(String name) => Row(mainAxisSize: MainAxisSize.min, children: [
-      Avatar(name, size: 27),
-      const SizedBox(width: 9),
-      Flexible(child: Text(name, style: body(size: 13, color: Brand.txt), maxLines: 1, overflow: TextOverflow.ellipsis)),
+      Avatar(name, size: 18),
+      const SizedBox(width: 6),
+      Flexible(child: Text(name, style: body(size: 12, color: Brand.txt), maxLines: 1, overflow: TextOverflow.ellipsis)),
     ]);
 
 /* -------------------------------------------------------------- pieces --- */
@@ -1775,7 +1807,7 @@ class TableCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SpdCard(
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.all(8),
         onTap: onTap,
         child: child,
       );
@@ -1818,7 +1850,7 @@ class EmailPreview extends StatelessWidget {
 
 /// `.grid.gN` — responsive equal-width columns with the prototype's breakpoints.
 class ResponsiveGrid extends StatelessWidget {
-  const ResponsiveGrid({super.key, required this.children, this.columns = 3, this.spacing = 16});
+  const ResponsiveGrid({super.key, required this.children, this.columns = 3, this.spacing = 8});
 
   final List<Widget> children;
   final int columns;
@@ -1835,8 +1867,10 @@ class ResponsiveGrid extends StatelessWidget {
     //   @media (max-width:640px) { .grid.g4 → 2 }
     final vw = MediaQuery.sizeOf(context).width;
     var n = columns;
-    if (columns >= 4 && vw <= 1180) n = 2;
-    if (columns <= 3 && vw <= 980) n = 1;
+    // Compact tiles fit more across than the prototype's tall cards did.
+    if (columns >= 6 && vw <= 1100) n = 4;
+    if (columns >= 4 && vw <= 980) n = columns >= 6 ? 3 : 2;
+    if (columns <= 3 && vw <= 900) n = 1;
     if (vw <= 640) n = columns >= 4 ? 2 : 1;
     n = n.clamp(1, columns);
 
@@ -1859,7 +1893,7 @@ class SplitPane extends StatelessWidget {
     required this.side,
     this.sideWidth = 340,
     this.sideFirst = false,
-    this.spacing = 16,
+    this.spacing = 8,
   });
 
   final Widget main, side;
