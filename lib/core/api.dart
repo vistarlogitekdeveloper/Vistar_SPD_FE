@@ -52,15 +52,22 @@ bool _looksUnconfigured(String apiRoot) {
 /// asks for exactly that (NFR-4.2), and the server is the only place that knows
 /// which row, column or quantity limit was breached.
 class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode, this.details});
+  ApiException(this.message, {this.statusCode, this.details, this.foreign = false});
 
   final String message;
   final int? statusCode;
   final dynamic details;
 
+  /// Not the API's own JSON: a proxy or a Wi-Fi network answered in its place.
+  final bool foreign;
+
   bool get isOffline => statusCode == null;
   bool get isConflict => statusCode == 409;
   bool get isUnauthorized => statusCode == 401;
+
+  /// The server refused the session. No answer, a 5xx or a [foreign] page says
+  /// nothing about it.
+  bool get refusesSession => (statusCode == 401 || statusCode == 403) && !foreign;
 
   /// A BR-08 duplicate-batch refusal, which the upload screen turns into the
   /// "confirm re-upload" dialog rather than a plain error.
@@ -75,7 +82,7 @@ class ApiException implements Exception {
 }
 
 class ApiClient {
-  ApiClient({String? baseUrl})
+  ApiClient({String? baseUrl, @visibleForTesting HttpClientAdapter? adapter})
       : baseUrl = baseUrl == null ? resolveApiRoot() : normalizeApiRoot(baseUrl) {
     _dio = Dio(BaseOptions(
       baseUrl: this.baseUrl,
@@ -86,6 +93,7 @@ class ApiClient {
       sendTimeout: const Duration(seconds: 90),
       validateStatus: (s) => s != null && s < 500,
     ));
+    if (adapter != null) _dio.httpClientAdapter = adapter;
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) {
@@ -144,7 +152,8 @@ class ApiClient {
       if (res.statusCode! >= 400) {
         final data = res.data;
         final msg = data is Map && data['error'] != null ? '${data['error']}' : 'Request failed (${res.statusCode})';
-        throw ApiException(msg, statusCode: res.statusCode, details: data is Map ? data['details'] : null);
+        throw ApiException(msg,
+            statusCode: res.statusCode, details: data is Map ? data['details'] : null, foreign: data is! Map);
       }
       return res.data;
     } on DioException catch (e) {

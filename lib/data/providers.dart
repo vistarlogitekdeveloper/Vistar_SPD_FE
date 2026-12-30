@@ -49,12 +49,16 @@ NotifierProvider<UiValue<T>, T> uiValue<T>(T initial) =>
 /* ------------------------------------------------------------- session --- */
 
 class Session {
-  const Session({this.user, this.token, this.loading = false, this.error});
+  const Session({this.user, this.token, this.loading = false, this.error, this.unconfirmed = false});
 
   final SpdUser? user;
   final String? token;
   final bool loading;
   final String? error;
+
+  /// A session is kept on this device and the server has not said yet whether
+  /// it still honours it.
+  final bool unconfirmed;
 
   bool get signedIn => user != null && token != null;
 
@@ -64,6 +68,7 @@ class Session {
         token: token ?? this.token,
         loading: loading ?? this.loading,
         error: clearError ? null : (error ?? this.error),
+        unconfirmed: unconfirmed,
       );
 }
 
@@ -83,7 +88,12 @@ class SessionNotifier extends Notifier<Session> {
   static const _tokenKey = 'spd.auth.token';
 
   @override
-  Session build() => const Session();
+  Session build() => Session(unconfirmed: _kept != null);
+
+  String? get _kept {
+    final token = ref.read(sharedPrefsProvider)?.getString(_tokenKey);
+    return token == null || token.isEmpty ? null : token;
+  }
 
   Future<bool> signIn({
     required String userId,
@@ -112,44 +122,52 @@ class SessionNotifier extends Notifier<Session> {
   }
 
   /// Bring back a kept session, if there is one and the server still honours
-  /// it. Returns the role to land on, or null to show the sign-in screen.
+  /// it. Returns the role to land on, or null.
   ///
-  /// Never throws and never blocks the splash for long: a floor that cannot
-  /// reach the server must still reach the login form, where the failure is
-  /// at least legible.
+  /// Never throws. Null with [Session.unconfirmed] still set means the server
+  /// did not say: the session is kept, to be asked about again. Null without it
+  /// means there is none, and the way on is the sign-in screen.
   Future<String?> restore() async {
-    final token = ref.read(sharedPrefsProvider)?.getString(_tokenKey);
-    if (token == null || token.isEmpty) return null;
+    final token = _kept;
+    if (token == null) return null;
 
     final api = ref.read(apiClientProvider);
     api.setToken(token);
     try {
-      final user = await ref.read(repositoryProvider).me();
+      // The client waits 90 s for an answer, for the sake of a GRN import. The
+      // splash must not.
+      final user = await ref.read(repositoryProvider).me().timeout(const Duration(seconds: 30));
+      // Given up for someone else's sign-in while it was asked.
+      if (api.token != token) return null;
       state = Session(user: user, token: token);
       return user.roleKey;
-    } on ApiException {
-      /* Expired, revoked, or the account was switched off while the tablet
-         sat on a bench. Clear it rather than leaving a token that will fail
-         again on every screen the member opens. */
-      api.setToken(null);
-      await _store(null);
+    } on ApiException catch (e) {
+      /* Only a refusal ends it: expired, revoked, or the account was switched
+         off while the tablet sat on a bench. Clear it rather than leaving a
+         token that will fail again on every screen the member opens. */
+      if (e.refusesSession && api.token == token) await forget();
       return null;
     } catch (_) {
-      // Unreachable server: keep the token, show the login screen. The next
-      // start may well succeed, and discarding it would log out a whole
-      // floor over one bad minute of wifi.
-      api.setToken(null);
+      /* Too slow, or a page that is not the API's. Like a dropped connection
+         or a deploy, it says nothing about the session, and discarding that
+         would log out a whole floor over one bad minute of wifi. */
       return null;
     }
+  }
+
+  /// Drops the session on this device without asking the server: it refused it,
+  /// or cannot be reached and someone else wants to sign in.
+  Future<void> forget() async {
+    ref.read(apiClientProvider).setToken(null);
+    await _store(null);
+    state = const Session();
   }
 
   Future<void> signOut() async {
     // Not awaited: sign-out never waits for analytics.
     Telemetry.signedOut();
     await ref.read(repositoryProvider).logout();
-    ref.read(apiClientProvider).setToken(null);
-    await _store(null);
-    state = const Session();
+    await forget();
   }
 
   /// Fire-and-forget: storage that refuses to write must never stop someone

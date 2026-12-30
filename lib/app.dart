@@ -76,6 +76,9 @@ class _SpdAppState extends ConsumerState<SpdApp> {
         if (loc == '/splash') return null;
 
         final session = ref.read(sessionProvider);
+        // A page reloaded on a screen starts there, not on the splash, which is
+        // where a kept session is checked.
+        if (session.unconfirmed) return '/splash';
         final goingToLogin = loc == '/login';
         if (!session.signedIn) return goingToLogin ? null : '/login';
 
