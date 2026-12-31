@@ -245,6 +245,8 @@ final dataVersionProvider = uiValue<int>(0);
 /// want the rows moving under them.
 class LiveNotifier extends Notifier<bool> {
   Timer? _timer;
+  bool _hidden = false;
+  bool _missed = false;
 
   @override
   bool build() {
@@ -275,7 +277,24 @@ class LiveNotifier extends Notifier<bool> {
     if (state) return;
     _timer?.cancel();
     state = true;
-    _timer = Timer.periodic(Duration(seconds: seconds.clamp(5, 3600)), (_) => bump());
+    _timer = Timer.periodic(Duration(seconds: seconds.clamp(5, 3600)), (_) {
+      if (_hidden) {
+        _missed = true;
+      } else {
+        bump();
+      }
+    });
+  }
+
+  /// The tab went out of sight. Nobody is reading it, so it stops asking.
+  void hide() => _hidden = true;
+
+  /// The tab is back in sight: catch up at once if a refresh was skipped.
+  void show() {
+    _hidden = false;
+    if (!_missed) return;
+    _missed = false;
+    bump();
   }
 
   void stop() {
@@ -302,6 +321,8 @@ Future<T> _scoped<T>(Ref ref, Future<T> Function(SpdRepository repo, DateScope s
   ref.watch(dataVersionProvider);
   return run(ref.watch(repositoryProvider), ref.watch(workScopeProvider));
 }
+
+final sidebarCountsProvider = FutureProvider<SidebarCounts>((ref) => _scoped(ref, (r, s) => r.sidebarCounts(s)));
 
 final dashboardProvider = FutureProvider<DashboardPage>((ref) => _scoped(ref, (r, s) => r.dashboard(s)));
 

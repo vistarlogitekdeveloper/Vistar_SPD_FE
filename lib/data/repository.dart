@@ -519,6 +519,18 @@ class SpdRepository {
 
   /* -------------------------------------------------------- dashboard --- */
 
+  /// The numbers beside the sidebar entries. Asked for by every open
+  /// supervisor screen once a minute, so never by way of [dashboard], which
+  /// carries every line of the scope.
+  Future<SidebarCounts> sidebarCounts(DateScope scope) async {
+    final res = await api.get('/dashboard/counts', query: scope.query);
+    return SidebarCounts(
+      lines: (res['lines'] as num?)?.toInt() ?? 0,
+      excOpen: (res['excOpen'] as num?)?.toInt() ?? 0,
+      refreshSeconds: (res['refreshSeconds'] as num?)?.toInt() ?? 60,
+    );
+  }
+
   Future<DashboardPage> dashboard(DateScope scope) async {
     final res = await api.get('/dashboard', query: scope.query);
     return DashboardPage(
@@ -766,6 +778,18 @@ class ReviewPage {
   final List<TableStat> tables;
   final List<MemberStat> members;
   final bool canFinalise;
+}
+
+class SidebarCounts {
+  const SidebarCounts({
+    required this.lines,
+    required this.excOpen,
+    required this.refreshSeconds,
+  });
+
+  final int lines;
+  final int excOpen;
+  final int refreshSeconds;
 }
 
 class DashboardPage {

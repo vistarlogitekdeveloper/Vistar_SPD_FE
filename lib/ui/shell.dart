@@ -73,6 +73,11 @@ const navByRole = <String, List<NavGroup>>{
   ],
 };
 
+/// How often the console refreshes, as the server last said it. Only looks: a
+/// table tablet shows no counts, and must not ask for them just to read this.
+int _refreshSeconds(WidgetRef ref) =>
+    ref.exists(sidebarCountsProvider) ? ref.read(sidebarCountsProvider).value?.refreshSeconds ?? 60 : 60;
+
 /// `#app` — the sidebar/topbar/canvas frame every screen sits inside.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.location, required this.child});
@@ -106,6 +111,8 @@ class _AppShellState extends ConsumerState<AppShell> {
        first thing anyone does on returning is look at the screen and
        believe it, which is the moment it is most likely to be stale. */
     _lifecycle = AppLifecycleListener(
+      onHide: () => ref.read(liveProvider.notifier).hide(),
+      onShow: () => ref.read(liveProvider.notifier).show(),
       onResume: () {
         if (ref.read(sessionProvider).signedIn) {
           ref.read(liveProvider.notifier).bump();
@@ -123,7 +130,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   void _autoStartLive() {
     if (_autoStarted || !ref.read(sessionProvider).signedIn) return;
     _autoStarted = true;
-    final seconds = ref.read(dashboardProvider).value?.refreshSeconds ?? 60;
+    final seconds = _refreshSeconds(ref);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(liveProvider.notifier).start(seconds);
     });
@@ -293,15 +300,15 @@ class _Sidebar extends ConsumerWidget {
     );
   }
 
-  /// The badges beside nav entries — open exceptions, line count, report count.
+  /// The badges beside nav entries — open exceptions and open lines, or a
+  /// member's own queue.
   Map<String, int> _counts(WidgetRef ref, String role) {
     final out = <String, int>{};
     if (role == 'supervisor') {
-      final dash = ref.watch(dashboardProvider).value;
-      if (dash != null) {
-        if (dash.stats.excOpen > 0) out['/review'] = dash.stats.excOpen;
-        if (dash.stats.lines > 0) out['/lines'] = dash.stats.lines;
-        if (dash.hourlyCount > 0) out['/hourly'] = dash.hourlyCount;
+      final counts = ref.watch(sidebarCountsProvider).value;
+      if (counts != null) {
+        if (counts.excOpen > 0) out['/review'] = counts.excOpen;
+        if (counts.lines > 0) out['/lines'] = counts.lines;
       }
     } else if (role == 'member') {
       final q = ref.watch(myQueueProvider).value;
@@ -507,7 +514,7 @@ class _TopBarState extends ConsumerState<_TopBar> {
         _LivePill(
           live: live,
           onTap: () {
-            final seconds = ref.read(dashboardProvider).value?.refreshSeconds ?? 60;
+            final seconds = _refreshSeconds(ref);
             ref.read(liveProvider.notifier).toggle(seconds);
             if (!live) {
               Toast.ok(context, 'Live refresh on',
