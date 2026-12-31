@@ -1,8 +1,9 @@
-# Flutter content-hashes what it puts in assets/ and canvaskit/, so those are
-# safe to pin forever. Everything the build regenerates under the same name —
-# the shell, the bootstrap, the service worker, main.dart.js — must not be, or
-# a deploy leaves tablets on the shop floor running last week's bundle until
-# someone clears their cache.
+# Flutter does NOT put a hash in the names of its files: the shell, main.dart.js,
+# the icon font and the drawing engine in canvaskit/ keep the same address in
+# every release. So none of them may be pinned, or a deploy leaves tablets on the
+# shop floor with last week's bundle, or with new code on an old engine, until
+# someone clears their cache. `no-cache` still lets the browser store them; it
+# only has to ask first, and gets a few hundred bytes back when nothing changed.
 /index.html
   Cache-Control: no-cache
 /flutter_bootstrap.js
@@ -12,6 +13,6 @@
 /main.dart.js
   Cache-Control: no-cache
 /assets/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: no-cache
 /canvaskit/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: no-cache
