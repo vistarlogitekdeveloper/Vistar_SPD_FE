@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:spd_frontend/core/api.dart';
@@ -25,6 +27,9 @@ void main() {
   String? skip;
 
   setUpAll(() async {
+    // The test framework answers every request with a 400. This file wants the
+    // real server.
+    HttpOverrides.global = null;
     final api = ApiClient(baseUrl: 'http://localhost:4100/api');
     repo = SpdRepository(api);
     try {
@@ -126,6 +131,17 @@ void main() {
   });
 
   /* ---- the dashboard --------------------------------------------------- */
+
+  contract('the sidebar counts are the dashboard\'s own figures', (scope) async {
+    for (final s in [scope, DateScope.open]) {
+      final counts = await repo.sidebarCounts(s);
+      final stats = (await repo.dashboard(s)).stats;
+      expect(counts.lines, stats.lines);
+      expect(counts.excOpen, stats.excOpen);
+    }
+    expect((await repo.sidebarCounts(scope)).lines, greaterThan(0));
+    expect((await repo.sidebarCounts(scope)).refreshSeconds, greaterThan(0));
+  });
 
   contract('the dashboard carries its stats, tables and members', (scope) async {
     final d = await repo.dashboard(scope);
