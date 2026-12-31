@@ -160,7 +160,9 @@ class _Body extends ConsumerWidget {
     final line = await ref.read(repositoryProvider).line(e.lineId);
     if (!context.mounted) return;
 
-    Future<void> save(bool resolve) async {
+    // [dialog] is the dialog's own context. The screen's belongs to the shell's
+    // navigator, so popping with it closed the page and left it blank.
+    Future<void> save(BuildContext dialog, bool resolve) async {
       final text = remarks.text.trim();
       if (text.isEmpty) {
         Toast.bad(context, 'Remarks required',
@@ -169,7 +171,7 @@ class _Body extends ConsumerWidget {
       }
       try {
         await ref.read(repositoryProvider).annotateException(id: e.id, remarks: text, resolve: resolve);
-        if (context.mounted) Navigator.pop(context);
+        if (dialog.mounted) Navigator.pop(dialog);
         invalidateAll(ref);
         if (context.mounted) {
           Toast.ok(context, resolve ? 'Exception resolved' : 'Remarks saved',
@@ -211,10 +213,10 @@ class _Body extends ConsumerWidget {
           ),
         ),
       ]),
-      actions: (context, _) => [
-        GhostButton(label: 'Cancel', onPressed: () => Navigator.pop(context)),
-        GhostButton(label: 'Save remarks', onPressed: () => save(false)),
-        GradButton(label: 'Save & resolve', icon: Icons.check_rounded, small: true, onPressed: () => save(true)),
+      actions: (dialog, _) => [
+        GhostButton(label: 'Cancel', onPressed: () => Navigator.pop(dialog)),
+        GhostButton(label: 'Save remarks', onPressed: () => save(dialog, false)),
+        GradButton(label: 'Save & resolve', icon: Icons.check_rounded, small: true, onPressed: () => save(dialog, true)),
       ],
     );
   }
