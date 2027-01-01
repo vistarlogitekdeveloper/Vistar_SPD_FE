@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../app.dart';
+import '../core/start_up.dart';
 import '../core/theme.dart';
 import '../data/providers.dart';
 import 'widgets/common.dart';
@@ -13,7 +15,14 @@ import 'widgets/common.dart';
 /// Where the app starts: the orbit while a kept session is checked, and what
 /// to do when the server cannot be reached to check it.
 class SplashScreen extends ConsumerStatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({
+    super.key,
+    this.hold = kIsWeb ? Duration.zero : const Duration(milliseconds: 2200),
+  });
+
+  /// How long the animation plays at least. Not at all on the web: there
+  /// `web/index.html` has shown it while the app was loading.
+  final Duration hold;
 
   @override
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
@@ -41,12 +50,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
      It always went to /login, because there was never a session to come
      back to. Now there may be: a kept token is checked against /auth/me
      while the orbit is spinning, so the two happen at once and a restored
-     session costs nothing on top of the animation the prototype already
-     waits out.
+     session costs nothing on top of the animation, where there is one.
 
      Both halves are awaited, not raced — landing on the queue a beat early
      and then having the splash yank it away would be worse than waiting. */
-  Future<void> _open() => _ask(Future<void>.delayed(const Duration(milliseconds: 2200)));
+  Future<void> _open() => _ask(Future<void>.delayed(widget.hold));
 
   /// Asks once, then leaves the splash, or stays and asks again every ten
   /// seconds for as long as the server does not say.
@@ -57,6 +65,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     final role = await ref.read(sessionProvider.notifier).restore();
     await animation;
     _asking = false;
+    splashIsGone();
     if (!mounted) return;
 
     if (role == null) {
@@ -128,7 +137,7 @@ class _Unreachable extends StatelessWidget {
 }
 
 /// `#splash` — the orbit loader, wordmark and loading bar the prototype shows
-/// for 2.2 s before the login screen fades in.
+/// before the login screen fades in.
 class _Orbit extends StatefulWidget {
   const _Orbit();
 

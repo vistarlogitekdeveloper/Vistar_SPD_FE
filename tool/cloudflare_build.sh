@@ -93,8 +93,9 @@ flutter precache --web
 flutter pub get
 
 # --no-web-resources-cdn is not optional here, and it is not sticky: without it
-# the engine fetches CanvasKit from www.gstatic.com at runtime and the console
-# does not start on a table device with no route off the LAN. The mirrored
+# CanvasKit comes from www.gstatic.com only, and the console does not start on a
+# table device with no route off the LAN. (web/flutter_bootstrap.js prefers that
+# smaller copy where it can be reached, and needs this one where not.) The mirrored
 # fonts in web/fallback-fonts/ exist for the same reason. See "Running offline"
 # in README.md.
 flutter build web --release --no-web-resources-cdn --dart-define=SPD_API="${SPD_API}"
