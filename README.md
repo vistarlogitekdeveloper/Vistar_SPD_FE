@@ -271,17 +271,19 @@ Four things are worth knowing when changing the layout or the palette:
 ## Running offline
 
 The SRS puts this console on the organisation's own LAN (§2.6), so a table
-device may have no route to the internet at all. **Nothing the app needs is
-fetched from a third party at runtime** — verified by loading every screen with
-the network panel open and confirming no request leaves the app's own origin
-except calls to its own API.
+device may have no route to the internet at all. **Nothing the app needs has to
+come from a third party at runtime.** One file is *preferred* from elsewhere: the
+drawing engine, whose copy at Google is packed better (1.6 instead of 2.2 MB).
+`web/flutter_bootstrap.js` asks for it for 2.5 seconds at most, takes the app's
+own copy when there is no answer, and then does not ask again for a week. Everything
+else, and the app itself, comes from its own origin.
 
 Three things had to be brought in-house to get there:
 
 | | |
 |---|---|
 | The three typefaces | `assets/google_fonts/` holds every normal-style weight of Manrope, Bricolage Grotesque and Fredoka. `google_fonts` finds them by filename, and `main()` sets `GoogleFonts.config.allowRuntimeFetching = false` so a missing weight is a loud error in development rather than a quiet download that only works at a desk. |
-| CanvasKit | Built with `--no-web-resources-cdn`, which serves the engine's wasm from `build/web/canvaskit/` instead of `www.gstatic.com`. Without this the app does not start offline at all. |
+| CanvasKit | Built with `--no-web-resources-cdn`, which ships the engine's wasm in `build/web/canvaskit/`. This is the copy a device without internet starts with. Without the flag the app does not start offline at all. |
 | The engine's own fallbacks | Flutter fetches Roboto (the default family for text that names no font) and a Noto symbols face. `web/flutter_bootstrap.js` points `fontFallbackBaseUrl` at `web/fallback-fonts/`, where both are mirrored. |
 
 **Always build web with `--no-web-resources-cdn`** — the flag is not sticky, and

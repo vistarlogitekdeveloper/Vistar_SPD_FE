@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,11 +8,12 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/start_up.dart';
 import 'core/telemetry.dart';
 import 'data/providers.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
 
   // Usage analytics: off unless the build carries ET_APP_ID + ET_WRITE_KEY
   // (core/telemetry.dart). Waits at most 2 s, never throws.
@@ -48,6 +52,7 @@ Future<void> main() async {
     retry: spdRetry,
   );
 
+  if (kIsWeb) unawaited(openWhenReady(binding, splashGone));
   runApp(UncontrolledProviderScope(
     container: container,
     child: const SpdApp(),
