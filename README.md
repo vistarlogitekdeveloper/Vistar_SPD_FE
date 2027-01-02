@@ -56,11 +56,12 @@ in ways that matter below.
 | Deploy command | `npx wrangler deploy` on the production branch, `npx wrangler preview` on any other |
 | Output / assets directory | `build/web` — set in `wrangler.json`, **not** the dashboard |
 
-Optional environment variables, both with working defaults:
+Optional environment variables (outside Cloudflare `SPD_API` has to be set, or
+the build stops):
 
 | Variable | Default | What it does |
 |---|---|---|
-| `SPD_API` | `https://uat-api.vistarlogitek.com/api/v1/spd` | The API root compiled into the bundle. UAT by default; set it to `https://api.vistarlogitek.com/api/v1/spd` for a production build |
+| `SPD_API` | `https://uat-api.vistarlogitek.com/api/v1/spd` | The API root compiled into the bundle (`API_BASE_URL` does the same). UAT for every branch today (`LIVE_SERVER` in the script); set it to `https://api.vistarlogitek.com/api/v1/spd` for a production build |
 | `FLUTTER_VERSION` | `3.41.7` | The SDK tag the build fetches |
 
 `SPD_API` is resolved by `--dart-define` **at build time**, so pointing the

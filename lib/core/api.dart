@@ -5,6 +5,21 @@ import 'package:flutter/foundation.dart';
 
 import 'telemetry.dart';
 
+/// A release build has to be told its server. Without
+/// `--dart-define=SPD_API=...` it does not compile; before, it quietly
+/// used the developer's own machine. Debug runs and tests keep the default below.
+class ReleaseNeedsAddress {
+  const ReleaseNeedsAddress()
+    : assert(
+        !const bool.fromEnvironment('dart.vm.product') ||
+            const String.fromEnvironment('SPD_API') != '',
+        'No server address. Build with tool/cloudflare_build.sh, or add '
+        '--dart-define=SPD_API=https://<host>/api/v1/spd',
+      );
+}
+
+const releaseNeedsAddress = ReleaseNeedsAddress();
+
 /// The **full API root**, including whatever path the backend is mounted under.
 ///
 ///   local backend        http://localhost:4100/api

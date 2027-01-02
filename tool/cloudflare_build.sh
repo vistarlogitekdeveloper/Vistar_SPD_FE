@@ -27,8 +27,34 @@
 
 set -euo pipefail
 
+API_BASE_URL="${API_BASE_URL:-${SPD_API:-}}"  # SPD_API is the older name
+# ---------------------------------------------------------------------------
+# The server this build talks to. The same rule in every Vistar app:
+#   the live branch         LIVE_SERVER
+#   any other branch        UAT, so a preview never writes to production
+#   API_BASE_URL is set     that address
+#   no branch, no address   the build stops here (and the app refuses it too)
+# ---------------------------------------------------------------------------
+LIVE_BRANCH="main"
+LIVE_SERVER="https://uat-api.vistarlogitek.com"  # production once the move is decided
+API_PATH="/api/v1/spd"
+BRANCH="${CF_PAGES_BRANCH:-${WORKERS_CI_BRANCH:-}}"
+if [ -z "${API_BASE_URL:-}" ]; then
+  case "$BRANCH" in
+    "$LIVE_BRANCH") API_BASE_URL="${LIVE_SERVER}${API_PATH}" ;;
+    "") echo "!! API_BASE_URL is not set, and this is not a Cloudflare build." >&2; exit 1 ;;
+    *) API_BASE_URL="https://uat-api.vistarlogitek.com${API_PATH}" ;;
+  esac
+fi
+API_BASE_URL="${API_BASE_URL%/}"
+if [[ ! "$API_BASE_URL" =~ ^https://[A-Za-z0-9.-]+${API_PATH}$ ]]; then
+  echo "!! API_BASE_URL must be https://<host>${API_PATH}, not ${API_BASE_URL}" >&2
+  exit 1
+fi
+echo ">> Server: ${API_BASE_URL} (branch ${BRANCH:-none})"
+SPD_API="${API_BASE_URL}"
+
 FLUTTER_VERSION="${FLUTTER_VERSION:-3.41.7}"
-SPD_API="${SPD_API:-https://uat-api.vistarlogitek.com/api/v1/spd}"
 FLUTTER_DIR="${PWD}/.flutter-sdk"
 
 echo "==> SPD console"
